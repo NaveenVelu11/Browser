@@ -6,12 +6,7 @@
     android:layout_height="match_parent"
     android:background="?attr/colorSurfaceBackground">
 
-    <!-- =========================================================== -->
-    <!--  MAIN CONTENT AREA — WebView + Home Screen                  -->
-    <!-- =========================================================== -->
-    <!-- =========================================================== -->
-    <!--  UNCLUTTERED TOP ADDRESS BAR CONTAINER                       -->
-    <!-- =========================================================== -->
+    <!-- Top / Bottom Movable Toolbar Container -->
     <LinearLayout
         android:id="@+id/top_bar_container"
         android:layout_width="match_parent"
@@ -20,12 +15,10 @@
         android:orientation="vertical"
         android:elevation="4dp">
 
-        <!-- Address Bar Layout -->
         <include
             android:id="@+id/toolbar_address_bar"
             layout="@layout/toolbar_address_bar" />
 
-        <!-- Slim Page Loading Progress Bar -->
         <ProgressBar
             android:id="@+id/progress_bar"
             style="?android:attr/progressBarStyleHorizontal"
@@ -35,23 +28,16 @@
             android:max="100"
             android:progressDrawable="@drawable/progress_bar_drawable"
             android:visibility="gone" />
-
     </LinearLayout>
 
-    <!-- =========================================================== -->
-    <!--  MAIN CONTENT AREA — WebView + Home Screen                  -->
-    <!-- =========================================================== -->
+    <!-- Main Content Area -->
     <FrameLayout
         android:id="@+id/center_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_alignParentTop="true"
-        android:layout_alignParentBottom="true"
-        android:layout_marginBottom="-56dp"
-        android:paddingTop="56dp">
+        android:layout_below="@id/top_bar_container">
 
-        <!-- Swipe Refresh + WebView Layout -->
-        <FrameLayout
+        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
             android:id="@+id/swipe_refresh"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -61,8 +47,7 @@
                 android:id="@+id/webview_container"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
-
-        </FrameLayout>
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
         <!-- Native Homepage Layout -->
         <include
@@ -71,23 +56,131 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+        <!-- Crashed Tab Recovery Overlay -->
+        <LinearLayout
+            android:id="@+id/layout_tab_crashed"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="?attr/colorSurfaceBackground"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="32dp"
+            android:visibility="gone">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                app:srcCompat="@drawable/ic_warning"
+                app:tint="@color/colorWarning" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="Aw, Snap! This tab crashed."
+                android:textColor="?attr/colorTextPrimary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="The webpage renderer stopped unexpectedly. Reload to restore your page."
+                android:textColor="?attr/colorTextSecondary"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btn_reload_crashed_tab"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Reload Tab" />
+        </LinearLayout>
     </FrameLayout>
 
-    <!-- =========================================================== -->
-    <!--  FULLSCREEN VIDEO CONTAINER                                  -->
-    <!-- =========================================================== -->
+    <!-- Omnibox Autocomplete Dropdown Overlay -->
+    <LinearLayout
+        android:id="@+id/layout_omnibox_dropdown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/top_bar_container"
+        android:background="?attr/colorCardBackground"
+        android:elevation="8dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <!-- Quick Omnibox Actions (Paste & Go, Copy URL, QR Scan) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp">
+
+            <TextView
+                android:id="@+id/btn_omnibox_paste_go"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_home_search"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Paste &amp; Go"
+                android:textColor="?attr/colorAccentiOS"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/btn_omnibox_copy_url"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_home_search"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Copy URL"
+                android:textColor="?attr/colorTextPrimary"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/btn_omnibox_qr"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_home_search"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Scan QR"
+                android:textColor="?attr/colorTextPrimary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recycler_omnibox_suggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxHeight="280dp" />
+    </LinearLayout>
+
+    <!-- Fullscreen Video Container -->
     <FrameLayout
         android:id="@+id/custom_view_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="#000000"
-        android:visibility="gone" />
-
-    <!-- Hidden floating header trigger button for compatibility -->
-    <androidx.cardview.widget.CardView
-        android:id="@+id/btn_floating_header_trigger"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
         android:visibility="gone" />
 
     <!-- Fullscreen Restore Handle -->
@@ -98,18 +191,17 @@
         android:layout_alignParentTop="true"
         android:layout_centerHorizontal="true"
         android:background="@drawable/shape_restore_handle_bg"
-        android:visibility="gone"
-        android:elevation="6dp">
+        android:elevation="6dp"
+        android:visibility="gone">
 
         <androidx.appcompat.widget.AppCompatImageView
             android:layout_width="16dp"
             android:layout_height="16dp"
             android:layout_gravity="center"
-            app:srcCompat="@drawable/ic_chevron_left"
+            android:contentDescription="Restore Header"
             android:rotation="-90"
-            app:tint="#FFFFFF"
-            android:contentDescription="Restore Header" />
-
+            app:srcCompat="@drawable/ic_chevron_left"
+            app:tint="#FFFFFF" />
     </FrameLayout>
 
 </RelativeLayout>

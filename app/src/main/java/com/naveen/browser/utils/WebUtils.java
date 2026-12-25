@@ -8,7 +8,10 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
+import android.text.TextUtils;
 import android.webkit.URLUtil;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 
 import com.naveen.browser.MainActivity;
 import com.naveen.browser.R;
@@ -16,22 +19,28 @@ import com.naveen.browser.R;
 import java.net.URLEncoder;
 import java.util.regex.Pattern;
 
-public class WebUtils {
+/**
+ * Web URL, User-Agent, Reader, Error-page, and Intent utilities for DeerOne Browser.
+ */
+public final class WebUtils {
 
-    /**
-     * Chrome-compatible mobile UA — required for Twitter/X, Gmail, and modern SPAs.
-     * Matches current Chrome release and identifies as Android Chrome correctly.
-     */
     public static final String MOBILE_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36";
+            "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
 
-    /**
-     * Desktop UA — exact match of Chrome on Windows for desktop-mode requests.
-     */
     public static final String DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+    public static final String TABLET_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 13; Tablet) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+    private static final Pattern WEB_URL_PATTERN = Pattern.compile(
+            "^(https?://)?(([a-zA-Z0-9\\-]+\\.)+[a-zA-Z]{2,}|localhost|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})(:\\d+)?(/.*)?$"
+    );
+
+    private WebUtils() {}
 
     public static String formatUrlForDisplay(String url) {
         if (url == null || url.trim().isEmpty() || url.equalsIgnoreCase("about:blank")) return "";
@@ -39,44 +48,48 @@ public class WebUtils {
             Uri uri = Uri.parse(url);
             String host = uri.getHost();
             if (host != null && !host.isEmpty()) {
-                return host.replace("www.", "");
+                return host.startsWith("www.") ? host.substring(4) : host;
             }
         } catch (Exception ignored) {}
         return url;
     }
 
-    public static final String TABLET_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 10; Tablet) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
-
-    public static void setDesktopMode(android.webkit.WebView webView, boolean enable) {
+    public static void setDesktopMode(WebView webView, boolean enable) {
         if (webView == null) return;
-        android.webkit.WebSettings settings = webView.getSettings();
+        WebSettings settings = webView.getSettings();
         if (enable) {
             settings.setUserAgentString(DESKTOP_USER_AGENT);
             settings.setUseWideViewPort(true);
             settings.setLoadWithOverviewMode(true);
         } else {
             settings.setUserAgentString(MOBILE_USER_AGENT);
-            settings.setUseWideViewPort(false);
-            settings.setLoadWithOverviewMode(false);
+            settings.setUseWideViewPort(true);
+            settings.setLoadWithOverviewMode(true);
         }
     }
 
-    private static final Pattern WEB_URL_PATTERN = Pattern.compile(
-            "^(https?://)?(([a-zA-Z0-9\\-]+\\.)+[a-zA-Z]{2,}|localhost|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})(:\\d+)?(/.*)?$"
-    );
-
     public static String processUrlOrQuery(String input, int searchEngineIndex) {
+        return processUrlOrQuery(input, searchEngineIndex, null);
+    }
+
+    /**
+     * Resolves user omnibox input into a loadable URL or search engine query URL.
+     * Supports standard URLs, localhost/IPs, search engines (0-6), and custom "%s" engines (7).
+     */
+    public static String processUrlOrQuery(String input, int searchEngineIndex, String customSearchUrl) {
         if (input == null || input.trim().isEmpty()) {
             return PreferenceManager.DEFAULT_HOMEPAGE;
         }
         String trimmed = input.trim();
-        if (trimmed.equalsIgnoreCase("about:blank")) return "about:blank";
+        if (trimmed.equalsIgnoreCase("about:blank") || trimmed.startsWith("javascript:")
+                || trimmed.startsWith("data:") || trimmed.startsWith("file://")
+                || trimmed.startsWith("content://")) {
+            return trimmed;
+        }
 
-        if (URLUtil.isValidUrl(trimmed) || WEB_URL_PATTERN.matcher(trimmed).matches()) {
-            if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")
-                    && !trimmed.startsWith("file://")) {
+        if (!trimmed.contains(" ") && (trimmed.startsWith("http://") || trimmed.startsWith("https://")
+                || WEB_URL_PATTERN.matcher(trimmed).matches())) {
+            if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
                 return "https://" + trimmed;
             }
             return trimmed;
@@ -84,6 +97,9 @@ public class WebUtils {
 
         try {
             String q = URLEncoder.encode(trimmed, "UTF-8");
+            if (searchEngineIndex == 7 && customSearchUrl != null && customSearchUrl.contains("%s")) {
+                return customSearchUrl.replace("%s", q);
+            }
             switch (searchEngineIndex) {
                 case 1: return "https://duckduckgo.com/?q=" + q;
                 case 2: return "https://www.bing.com/search?q=" + q;
@@ -94,13 +110,28 @@ public class WebUtils {
                 default: return "https://www.google.com/search?q=" + q;
             }
         } catch (Exception e) {
-            return "https://www.google.com/search?q=" + trimmed;
+            return "https://www.google.com/search?q=" + Uri.encode(trimmed);
         }
+    }
+
+    public static String getSuggestionsUrl(String query, int searchEngineIndex) {
+        String q = Uri.encode(query);
+        if (searchEngineIndex == 1) {
+            return "https://duckduckgo.com/ac/?q=" + q + "&type=list";
+        }
+        return "https://suggestqueries.google.com/complete/search?client=firefox&q=" + q;
     }
 
     public static String upgradeToHttps(String url) {
         if (url != null && url.startsWith("http://")) {
-            return url.replaceFirst("http://", "https://");
+            // Do not upgrade local/LAN hosts to HTTPS
+            try {
+                String host = java.net.URI.create(url).getHost();
+                if (host != null && (host.equals("localhost") || host.equals("127.0.0.1") || host.startsWith("192.168.") || host.startsWith("10."))) {
+                    return url;
+                }
+            } catch (Exception ignored) {}
+            return "https://" + url.substring(7);
         }
         return url;
     }
@@ -110,14 +141,14 @@ public class WebUtils {
             return "https://translate.google.com/translate?sl=auto&tl=en&u="
                     + URLEncoder.encode(url, "UTF-8");
         } catch (Exception e) {
-            return "https://translate.google.com/translate?u=" + url;
+            return "https://translate.google.com/translate?u=" + Uri.encode(url);
         }
     }
 
     public static boolean handleSpecialIntents(Context context, String url) {
         if (url == null) return false;
         if (url.startsWith("tel:") || url.startsWith("mailto:") || url.startsWith("geo:")
-                || url.startsWith("whatsapp:") || url.startsWith("intent:")) {
+                || url.startsWith("whatsapp:") || url.startsWith("intent:") || url.startsWith("market:")) {
             try {
                 Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
                 if (intent != null) {
@@ -148,7 +179,7 @@ public class WebUtils {
                         ? Icon.createWithBitmap(favicon)
                         : Icon.createWithResource(context, R.drawable.ic_browser);
                 ShortcutInfo info = new ShortcutInfo.Builder(context, "pwa_" + url.hashCode())
-                        .setShortLabel(title != null ? title : "Shortcut")
+                        .setShortLabel(title != null && !title.isEmpty() ? title : "Shortcut")
                         .setIcon(icon)
                         .setIntent(intent)
                         .build();
@@ -157,100 +188,100 @@ public class WebUtils {
         }
     }
 
-    public static String getNightModeScript() {
-        return "javascript:(function() {" +
-                "var s = document.createElement('style');" +
-                "s.type = 'text/css';" +
-                "s.id = 'dark-mode-style';" +
-                "s.appendChild(document.createTextNode(" +
-                "'html { filter: invert(1) hue-rotate(180deg) !important; background-color: #000000 !important; } " +
-                "img, video, canvas, iframe, svg, [style*=\"background-image\"] { filter: invert(1) hue-rotate(180deg) !important; }'" +
-                "));" +
-                "if (!document.getElementById('dark-mode-style')) {" +
-                "    (document.head || document.documentElement).appendChild(s);" +
-                "}" +
-                "})();";
-    }
-
     public static String getLongPressScript() {
-        return "javascript:(function() {" +
-                "window.addEventListener('contextmenu', function(e) {" +
-                "    var elem = e.target;" +
-                "    var tag = elem.tagName.toLowerCase();" +
-                "    var extra = '';" +
-                "    var type = 'unknown';" +
-                "    if (tag === 'img') {" +
-                "        type = 'image';" +
-                "        extra = elem.src;" +
-                "    } else if (tag === 'video' || tag === 'audio') {" +
-                "        type = 'video';" +
-                "        extra = elem.src || (elem.querySelector('source') ? elem.querySelector('source').src : '');" +
-                "    } else if (elem.closest('a')) {" +
-                "        var anchor = elem.closest('a');" +
-                "        var imgInside = anchor.querySelector('img');" +
-                "        if (imgInside) {" +
-                "            type = 'image_link';" +
-                "            extra = JSON.stringify({link: anchor.href, img: imgInside.src});" +
-                "        } else {" +
-                "            type = 'link';" +
-                "            extra = anchor.href;" +
-                "        }" +
-                "    }" +
-                "    if (type !== 'unknown' && extra) {" +
-                "        AndroidLongPress.onLongPress(type, extra);" +
-                "    }" +
+        return "(function(){" +
+                "if(window.__deerOneLpBound) return; window.__deerOneLpBound=true;" +
+                "window.addEventListener('contextmenu', function(e){" +
+                "  var elem = e.target;" +
+                "  if(!elem) return;" +
+                "  var tag = elem.tagName ? elem.tagName.toLowerCase() : '';" +
+                "  var extra = ''; var type = 'unknown';" +
+                "  if(tag === 'img'){ type = 'image'; extra = elem.src; }" +
+                "  else if(tag === 'video' || tag === 'audio'){" +
+                "    type = 'video'; extra = elem.src || (elem.querySelector('source') ? elem.querySelector('source').src : '');" +
+                "  } else if(elem.closest && elem.closest('a')){" +
+                "    var anchor = elem.closest('a');" +
+                "    var imgInside = anchor.querySelector('img');" +
+                "    if(imgInside){ type = 'image_link'; extra = JSON.stringify({link: anchor.href, img: imgInside.src}); }" +
+                "    else { type = 'link'; extra = anchor.href; }" +
+                "  }" +
+                "  if(type !== 'unknown' && extra && window.AndroidLongPress){" +
+                "    window.AndroidLongPress.onLongPress(type, extra);" +
+                "  }" +
                 "});" +
                 "})();";
     }
 
-    public static String getReaderModeScript(boolean isNightMode) {
-        String bg = isNightMode ? "#121216" : "#ffffff";
-        String fg = isNightMode ? "#e5e7eb" : "#1f2937";
-        return "javascript:(function() {" +
-                "var title = document.title;" +
-                "var article = document.querySelector('article');" +
-                "if (!article) {" +
-                "    var candidates = document.querySelectorAll('div,section,main');" +
-                "    var best = null; var max = 0;" +
-                "    for(var i=0;i<candidates.length;i++){" +
-                "        var p=candidates[i].querySelectorAll('p').length;" +
-                "        if(p>max){max=p;best=candidates[i];}" +
-                "    }" +
-                "    article = best || document.body;" +
-                "}" +
-                "var clone = article.cloneNode(true);" +
-                "var junk = clone.querySelectorAll('script,style,iframe,.ads,header,footer,nav,noscript');" +
-                "for(var j=0;j<junk.length;j++) junk[j].parentNode.removeChild(junk[j]);" +
-                "document.body.innerHTML='<div style=\"max-width:700px;margin:auto;padding:24px;" +
-                "font-family:-apple-system,BlinkMacSystemFont,sans-serif;line-height:1.7;" +
-                "font-size:17px;color:" + fg + ";background:" + bg + "\">" +
-                "<h1>' + title + '</h1>' + clone.innerHTML + '</div>';" +
-                "document.body.style.backgroundColor='" + bg + "';" +
+    public static String getMuteMediaScript(boolean mute) {
+        String val = mute ? "true" : "false";
+        return "(function(){var m=document.querySelectorAll('video,audio');" +
+                "for(var i=0;i<m.length;i++){m[i].muted=" + val + ";}})();";
+    }
+
+    public static String getFingerprintingProtectionScript() {
+        return "(function(){" +
+                "try{" +
+                "Object.defineProperty(navigator,'hardwareConcurrency',{get:function(){return 4;}});" +
+                "Object.defineProperty(navigator,'deviceMemory',{get:function(){return 4;}});" +
+                "if(navigator.doNotTrack!=='1'){Object.defineProperty(navigator,'doNotTrack',{get:function(){return '1';}});}" +
+                "}catch(e){}" +
                 "})();";
     }
 
+    public static String getHighContrastScript() {
+        return "(function(){" +
+                "if(document.getElementById('deerone-high-contrast')) return;" +
+                "var s=document.createElement('style');s.id='deerone-high-contrast';" +
+                "s.textContent='html{filter:contrast(1.35)!important;}';" +
+                "(document.head||document.documentElement).appendChild(s);" +
+                "})();";
+    }
+
+    public static String getOpenSearchDetectScript() {
+        return "(function(){" +
+                "var l=document.querySelector('link[rel=\"search\"][type=\"application/opensearchdescription+xml\"]');" +
+                "return l ? JSON.stringify({title:l.title||document.title,href:l.href}) : '';" +
+                "})();";
+    }
+
+    /** Escapes HTML special characters to prevent XSS in generated error/reader pages. */
+    public static String escapeHtml(String text) {
+        if (text == null) return "";
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '&': sb.append("&amp;"); break;
+                case '<': sb.append("&lt;"); break;
+                case '>': sb.append("&gt;"); break;
+                case '"': sb.append("&quot;"); break;
+                case '\'': sb.append("&#39;"); break;
+                default: sb.append(c); break;
+            }
+        }
+        return sb.toString();
+    }
+
     public static String getErrorHtml(String title, String message, String failedUrl) {
+        String safeTitle = escapeHtml(title);
+        String safeMsg = escapeHtml(message);
+        String safeUrl = escapeHtml(failedUrl);
         return "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">" +
                 "<style>" +
-                "body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; " +
-                "background-color: #0F172A; color: #F8FAFC; display: flex; flex-direction: column; " +
-                "align-items: center; justify-content: center; height: 100vh; margin: 0; padding: 24px; box-sizing: border-box; text-align: center; }" +
-                ".card { background: rgba(30, 41, 59, 0.7); border: 1px solid rgba(255, 255, 255, 0.1); " +
-                "border-radius: 24px; padding: 32px 24px; max-width: 400px; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }" +
-                "h2 { color: #3B82F6; margin-top: 16px; margin-bottom: 8px; font-size: 22px; }" +
-                "p { color: #94A3B8; font-size: 14px; line-height: 1.5; margin-bottom: 24px; }" +
-                ".btn { background: #2563EB; color: white; border: none; padding: 12px 28px; border-radius: 12px; " +
-                "font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; transition: background 0.2s; }" +
-                ".btn:active { background: #1D4ED8; }" +
-                ".url { font-size: 11px; color: #64748B; word-break: break-all; margin-top: 16px; }" +
-                "</style></head><body>" +
-                "<div class=\"card\">" +
-                "<svg width=\"64\" height=\"64\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#3B82F6\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><line x1=\"12\" y1=\"8\" x2=\"12\" y2=\"12\"></line><line x1=\"12\" y1=\"16\" x2=\"12.01\" y2=\"16\"></line></svg>" +
-                "<h2>" + title + "</h2>" +
-                "<p>" + message + "</p>" +
-                "<a class=\"btn\" onclick=\"location.reload()\">Retry Loading</a>" +
-                "<div class=\"url\">" + (failedUrl != null ? failedUrl : "") + "</div>" +
-                "</div>" +
-                "</body></html>";
+                "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;" +
+                "background:#202124;color:#F1F3F4;display:flex;flex-direction:column;align-items:center;" +
+                "justify-content:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box;text-align:center;}" +
+                ".card{background:#292A2D;border:1px solid #3C4043;border-radius:20px;padding:28px 22px;max-width:380px;width:100%;}" +
+                "h2{color:#8AB4F8;margin:12px 0 8px;font-size:20px;}" +
+                "p{color:#9AA0A6;font-size:14px;line-height:1.5;margin:0 0 20px;}" +
+                ".btn{background:#1A73E8;color:#fff;border:none;padding:11px 26px;border-radius:24px;" +
+                "font-size:14px;font-weight:600;cursor:pointer;display:inline-block;text-decoration:none;}" +
+                ".url{font-size:11px;color:#5F6368;word-break:break-all;margin-top:16px;}" +
+                "</style></head><body><div class=\"card\">" +
+                "<svg width=\"56\" height=\"56\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#8AB4F8\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" +
+                "<circle cx=\"12\" cy=\"12\" r=\"10\"></circle><line x1=\"12\" y1=\"8\" x2=\"12\" y2=\"12\"></line><line x1=\"12\" y1=\"16\" x2=\"12.01\" y2=\"16\"></line></svg>" +
+                "<h2>" + safeTitle + "</h2><p>" + safeMsg + "</p>" +
+                "<button class=\"btn\" onclick=\"location.reload()\">Reload</button>" +
+                "<div class=\"url\">" + safeUrl + "</div></div></body></html>";
     }
 }

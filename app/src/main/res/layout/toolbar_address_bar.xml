@@ -3,32 +3,47 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/address_bar_root"
     android:layout_width="match_parent"
-    android:layout_height="52dp"
+    android:layout_height="56dp"
     android:background="?attr/colorSurfaceBackground"
     android:elevation="2dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
+    android:paddingStart="8dp"
     android:paddingEnd="8dp">
 
-    <!-- Pill Container -->
+    <!-- Home Button -->
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/btn_home"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/home"
+        android:padding="7dp"
+        app:srcCompat="@drawable/ic_home"
+        app:tint="?attr/colorTextPrimary" />
+
+    <!-- Omnibox Pill Container -->
     <LinearLayout
+        android:id="@+id/omnibox_pill"
         android:layout_width="0dp"
-        android:layout_height="38dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="4dp"
         android:layout_weight="1"
         android:background="@drawable/shape_address_bar_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="6dp"
-        android:paddingEnd="6dp">
+        android:paddingEnd="4dp">
 
         <!-- SSL Lock / Security Status Icon -->
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/btn_ssl_lock"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_marginStart="8dp"
-            android:padding="3dp"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Site Security"
+            android:padding="4dp"
             android:visibility="gone"
             app:srcCompat="@drawable/ic_lock"
             app:tint="?attr/colorTextSecondary" />
@@ -47,67 +62,59 @@
             android:imeOptions="actionGo|flagNoExtractUi"
             android:inputType="textUri|textNoSuggestions"
             android:maxLines="1"
-            android:paddingStart="12dp"
-            android:paddingEnd="6dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="4dp"
             android:selectAllOnFocus="true"
             android:textColor="?attr/colorTextPrimary"
             android:textColorHint="?attr/colorTextSecondary"
-            android:textSize="14sp"
-            android:cursorVisible="false" />
+            android:textSize="14sp" />
+
+        <!-- Reader Mode Indicator -->
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/btn_reader_indicator"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/reader_mode"
+            android:padding="5dp"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_reader"
+            app:tint="?attr/colorAccentiOS" />
 
         <!-- Clear URL Button -->
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/btn_clear_url"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Clear Text"
-            android:padding="6dp"
+            android:padding="5dp"
             android:visibility="gone"
             app:srcCompat="@drawable/ic_clear"
             app:tint="?attr/colorTextSecondary" />
 
-        <!-- Refresh / Reload Button -->
+        <!-- Refresh / Stop Button -->
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/btn_refresh"
             android:layout_width="32dp"
             android:layout_height="32dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Reload Page"
+            android:contentDescription="@string/refresh"
             android:padding="6dp"
             app:srcCompat="@drawable/ic_refresh"
             app:tint="?attr/colorTextSecondary" />
-
     </LinearLayout>
-
-    <!-- Hidden Collapse Header button for backwards compatibility -->
-    <androidx.appcompat.widget.AppCompatImageButton
-        android:id="@+id/btn_collapse_header"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
-
-    <!-- Toggle Header Visibility Button -->
-    <androidx.appcompat.widget.AppCompatImageButton
-        android:id="@+id/btn_toggle_header"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
-        android:layout_marginStart="4dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Toggle Fullscreen"
-        android:padding="9dp"
-        app:srcCompat="@drawable/ic_hide_header"
-        app:tint="?attr/colorTextPrimary" />
 
     <!-- Tabs Switcher Button -->
     <FrameLayout
         android:id="@+id/btn_tabs_layout"
         android:layout_width="28dp"
         android:layout_height="28dp"
-        android:layout_marginStart="6dp"
-        android:layout_marginEnd="2dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="4dp"
         android:background="@drawable/shape_tab_badge_bg"
         android:clickable="true"
+        android:contentDescription="@string/tabs"
         android:focusable="true">
 
         <TextView
@@ -125,12 +132,12 @@
     <!-- Overflow / 3 Dots Menu -->
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/btn_overflow"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
-        android:layout_marginStart="4dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="2dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/settings"
-        android:padding="8dp"
+        android:padding="7dp"
         app:srcCompat="@drawable/ic_menu"
         app:tint="?attr/colorTextPrimary" />
 

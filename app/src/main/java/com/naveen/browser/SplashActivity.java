@@ -1,17 +1,19 @@
 package com.naveen.browser;
 
 import android.content.Intent;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
+
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.naveen.browser.utils.PreferenceManager;
-
+/**
+ * Fast launch trampoline activity that animates the brand mark briefly on cold start
+ * and forwards any incoming VIEW intent data to {@link MainActivity}.
+ */
 public class SplashActivity extends AppCompatActivity {
 
     private static final String TAG = "SplashActivity";
@@ -21,64 +23,55 @@ public class SplashActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        
+
+        Intent incoming = getIntent();
+        if (incoming != null && Intent.ACTION_VIEW.equals(incoming.getAction()) && incoming.getData() != null) {
+            navigateAfterSplash();
+            return;
+        }
+
         try {
             setContentView(R.layout.activity_splash);
+            View splashContent = findViewById(R.id.splash_content);
+            if (splashContent != null) {
+                splashContent.setAlpha(0f);
+                splashContent.setScaleX(0.92f);
+                splashContent.setScaleY(0.92f);
+                splashContent.animate()
+                        .alpha(1f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(220)
+                        .setInterpolator(new AccelerateDecelerateInterpolator())
+                        .start();
+            }
         } catch (Exception e) {
             Log.e(TAG, "Failed to load splash layout", e);
             navigateAfterSplash();
             return;
         }
 
-        try {
-            View splashContent = findViewById(R.id.splash_content);
-            if (splashContent != null) {
-                splashContent.setAlpha(0f);
-                splashContent.setScaleX(0.88f);
-                splashContent.setScaleY(0.88f);
-                
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    splashContent.animate()
-                            .alpha(1f)
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(480)
-                            .setInterpolator(new AccelerateDecelerateInterpolator())
-                            .start();
-                } else {
-                    splashContent.setAlpha(1f);
-                    splashContent.setScaleX(1f);
-                    splashContent.setScaleY(1f);
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error animating splash content", e);
-        }
-
         navigateRunnable = () -> {
-            if (isFinishing() || isDestroyed()) return;
-            navigateAfterSplash();
+            if (!isFinishing() && !isDestroyed()) {
+                navigateAfterSplash();
+            }
         };
-
-        handler.postDelayed(navigateRunnable, 200);
+        handler.postDelayed(navigateRunnable, 150);
     }
 
     private void navigateAfterSplash() {
         try {
             Intent intent = new Intent(SplashActivity.this, MainActivity.class);
-            startActivity(intent);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+            Intent incoming = getIntent();
+            if (incoming != null) {
+                if (incoming.getAction() != null) intent.setAction(incoming.getAction());
+                if (incoming.getData() != null) intent.setData(incoming.getData());
             }
+            startActivity(intent);
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
             finish();
         } catch (Exception e) {
             Log.e(TAG, "Error navigating after splash", e);
-            try {
-                startActivity(new Intent(SplashActivity.this, MainActivity.class));
-                finish();
-            } catch (Exception ex) {
-                Log.e(TAG, "Critical error in navigation", ex);
-            }
         }
     }
 

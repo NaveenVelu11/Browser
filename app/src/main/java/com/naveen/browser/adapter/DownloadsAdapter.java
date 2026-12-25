@@ -17,12 +17,17 @@ import com.naveen.browser.model.DownloadItem;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * Adapter for Download Manager items supporting Open, Cancel, Delete, Retry, and Rename.
+ */
 public class DownloadsAdapter extends RecyclerView.Adapter<DownloadsAdapter.ViewHolder> {
 
     public interface OnDownloadItemClickListener {
         void onCancel(long downloadId);
         void onOpen(DownloadItem item);
         void onDelete(long downloadId);
+        void onRetry(DownloadItem item);
+        void onRename(DownloadItem item);
     }
 
     private List<DownloadItem> items;
@@ -48,7 +53,6 @@ public class DownloadsAdapter extends RecyclerView.Adapter<DownloadsAdapter.View
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         DownloadItem item = items.get(position);
-
         holder.txtName.setText(item.getName() != null ? item.getName() : "Unknown File");
         holder.progressDownload.setProgress(item.getProgress());
         holder.txtPercent.setText(String.format(Locale.getDefault(), "%d%%", item.getProgress()));
@@ -73,10 +77,10 @@ public class DownloadsAdapter extends RecyclerView.Adapter<DownloadsAdapter.View
                 statusStr = "Paused";
                 holder.btnCancel.setVisibility(View.VISIBLE);
                 holder.btnOpen.setVisibility(View.GONE);
-                holder.btnDelete.setVisibility(View.GONE);
+                holder.btnDelete.setVisibility(View.VISIBLE);
                 break;
             case DownloadManager.STATUS_FAILED:
-                statusStr = "Failed";
+                statusStr = "Failed (Tap to Retry)";
                 holder.btnCancel.setVisibility(View.GONE);
                 holder.btnOpen.setVisibility(View.GONE);
                 holder.btnDelete.setVisibility(View.VISIBLE);
@@ -93,13 +97,22 @@ public class DownloadsAdapter extends RecyclerView.Adapter<DownloadsAdapter.View
         holder.btnCancel.setOnClickListener(v -> {
             if (listener != null) listener.onCancel(item.getId());
         });
-
         holder.btnOpen.setOnClickListener(v -> {
             if (listener != null) listener.onOpen(item);
         });
-
         holder.btnDelete.setOnClickListener(v -> {
             if (listener != null) listener.onDelete(item.getId());
+        });
+        holder.itemView.setOnClickListener(v -> {
+            if (item.getStatus() == DownloadManager.STATUS_FAILED && listener != null) {
+                listener.onRetry(item);
+            } else if (item.getStatus() == DownloadManager.STATUS_SUCCESSFUL && listener != null) {
+                listener.onOpen(item);
+            }
+        });
+        holder.itemView.setOnLongClickListener(v -> {
+            if (listener != null) listener.onRename(item);
+            return true;
         });
     }
 
@@ -110,8 +123,8 @@ public class DownloadsAdapter extends RecyclerView.Adapter<DownloadsAdapter.View
 
     private String formatSize(long bytes) {
         if (bytes <= 0) return "0 B";
-        final String[] units = new String[] { "B", "KB", "MB", "GB", "TB" };
-        int digitGroups = (int) (Math.log10(bytes) / Math.log10(1024));
+        final String[] units = {"B", "KB", "MB", "GB", "TB"};
+        int digitGroups = Math.min(units.length - 1, (int) (Math.log10(bytes) / Math.log10(1024)));
         return String.format(Locale.getDefault(), "%.1f %s", bytes / Math.pow(1024, digitGroups), units[digitGroups]);
     }
 
@@ -120,7 +133,7 @@ public class DownloadsAdapter extends RecyclerView.Adapter<DownloadsAdapter.View
         ProgressBar progressDownload;
         Button btnCancel, btnOpen, btnDelete;
 
-        public ViewHolder(@NonNull View itemView) {
+        ViewHolder(@NonNull View itemView) {
             super(itemView);
             txtName = itemView.findViewById(R.id.txt_download_name);
             txtStatus = itemView.findViewById(R.id.txt_download_status);

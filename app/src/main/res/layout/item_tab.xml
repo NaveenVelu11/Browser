@@ -1,65 +1,118 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/card_tab_root"
     android:layout_width="match_parent"
-    android:layout_height="72dp"
-    android:layout_marginStart="8dp"
-    android:layout_marginEnd="8dp"
-    android:layout_marginTop="4dp"
-    android:layout_marginBottom="4dp"
-    app:cardBackgroundColor="@color/surfaceDark"
-    app:cardCornerRadius="12dp"
+    android:layout_height="wrap_content"
+    android:layout_margin="6dp"
+    app:cardBackgroundColor="?attr/colorCardBackground"
+    app:cardCornerRadius="14dp"
     app:cardElevation="2dp">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp">
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/img_tab_favicon"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            app:srcCompat="@drawable/ic_browser"
-            android:contentDescription="@string/tabs" />
-
+        <!-- Header Bar -->
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="12dp"
-            android:orientation="vertical">
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="4dp">
+
+            <View
+                android:id="@+id/view_group_indicator"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/shape_tab_badge_bg"
+                android:visibility="gone" />
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/img_tab_badge"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="6dp"
+                app:srcCompat="@drawable/ic_browser"
+                app:tint="?attr/colorAccentiOS" />
 
             <TextView
                 android:id="@+id/txt_tab_title"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/textPrimary"
-                android:textSize="15sp"
+                android:text="New Tab"
+                android:textColor="?attr/colorTextPrimary"
+                android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/btn_tab_more"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Tab Options"
+                android:padding="5dp"
+                app:srcCompat="@drawable/ic_menu"
+                app:tint="?attr/colorTextSecondary" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/btn_close_item_tab"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/close_tab"
+                android:padding="5dp"
+                app:srcCompat="@drawable/ic_close"
+                app:tint="?attr/colorTextSecondary" />
+        </LinearLayout>
+
+        <!-- Preview Thumbnail -->
+        <ImageView
+            android:id="@+id/img_tab_thumbnail"
+            android:layout_width="match_parent"
+            android:layout_height="110dp"
+            android:background="?attr/colorSurfaceBackground"
+            android:contentDescription="Tab Preview"
+            android:scaleType="centerCrop"
+            android:visibility="visible" />
+
+        <!-- Footer URL & Badges -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="8dp">
 
             <TextView
                 android:id="@+id/txt_tab_url"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/textSecondary"
-                android:textSize="12sp" />
-        </LinearLayout>
+                android:text="about:blank"
+                android:textColor="?attr/colorTextSecondary"
+                android:textSize="11sp" />
 
-        <androidx.appcompat.widget.AppCompatImageButton
-            android:id="@+id/btn_close_item_tab"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            app:srcCompat="@drawable/ic_close"
-            android:contentDescription="@string/close_tab" />
+            <TextView
+                android:id="@+id/txt_tab_flags"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:textColor="?attr/colorAccentiOS"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 </androidx.cardview.widget.CardView>

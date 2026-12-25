@@ -1,44 +1,57 @@
 package com.naveen.browser;
 
-import android.os.Build;
+import android.app.Application;
 import android.util.Log;
 
 import androidx.appcompat.app.AppCompatDelegate;
-import androidx.multidex.MultiDexApplication;
 
+import com.google.android.material.color.DynamicColors;
+import com.naveen.browser.db.DatabaseHelper;
+import com.naveen.browser.di.AppExecutors;
 import com.naveen.browser.utils.CrashHandler;
 import com.naveen.browser.utils.PreferenceManager;
 
-public class DeerOneApplication extends MultiDexApplication {
+/**
+ * Application entry point for DeerOne Browser.
+ * Initializes crash reporting, theme/dynamic colors, and pre-warms storage off the main thread.
+ */
+public class DeerOneApplication extends Application {
 
     private static final String TAG = "DeerOneApplication";
 
     @Override
     public void onCreate() {
         super.onCreate();
-        
+
         try {
-            // Initialize global crash report handler for catching uncaught errors
             CrashHandler.init(this);
         } catch (Exception e) {
             Log.e(TAG, "Failed to initialize CrashHandler", e);
         }
 
         try {
-            // Enable vector drawable support for all API levels
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                AppCompatDelegate.setCompatVectorFromResourcesEnabled(true);
-            }
+            AppCompatDelegate.setCompatVectorFromResourcesEnabled(true);
         } catch (Exception e) {
-            Log.w(TAG, "Failed to enable vector drawable support", e);
+            Log.w(TAG, "Failed to enable vector drawable compat", e);
         }
 
-        // Apply user's saved theme preference (light / dark / follow system)
         try {
-            new PreferenceManager(this).applyTheme();
+            PreferenceManager pref = new PreferenceManager(this);
+            pref.applyTheme();
+            if (pref.isDynamicColorsEnabled()) {
+                DynamicColors.applyToActivitiesIfAvailable(this);
+            }
         } catch (Exception e) {
             Log.w(TAG, "Failed to apply theme", e);
-            // Theme application failed but app should still launch
         }
+
+        // Pre-warm SQLite connection off the main thread so first UI access is instant.
+        AppExecutors.getInstance().diskIO().execute(() -> {
+            try {
+                DatabaseHelper.getInstance(this).getReadableDatabase();
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to pre-warm database", e);
+            }
+        });
     }
 }

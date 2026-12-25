@@ -1,177 +1,174 @@
 package com.naveen.browser.utils;
 
+import android.net.Uri;
 import android.webkit.WebResourceResponse;
 
 import java.io.ByteArrayInputStream;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class AdBlocker {
+/**
+ * High-performance Ad & Tracker Blocker using O(1) host-suffix lookup,
+ * bounded per-site counters, and safe cosmetic filtering.
+ */
+public final class AdBlocker {
 
     private static final Set<String> BLOCKED_ADS = new HashSet<>();
     private static final Set<String> BLOCKED_TRACKERS = new HashSet<>();
 
-    private static final Map<String, AtomicInteger> SITE_ADS_BLOCKED = new ConcurrentHashMap<>();
-    private static final Map<String, AtomicInteger> SITE_TRACKERS_BLOCKED = new ConcurrentHashMap<>();
+    private static final int MAX_SITE_STATS = 128;
+    private static final Map<String, AtomicInteger> SITE_ADS_BLOCKED = Collections.synchronizedMap(
+            new LinkedHashMap<String, AtomicInteger>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, AtomicInteger> eldest) {
+                    return size() > MAX_SITE_STATS;
+                }
+            });
+    private static final Map<String, AtomicInteger> SITE_TRACKERS_BLOCKED = Collections.synchronizedMap(
+            new LinkedHashMap<String, AtomicInteger>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, AtomicInteger> eldest) {
+                    return size() > MAX_SITE_STATS;
+                }
+            });
+
+    private static final AtomicInteger PENDING_ADS_FLUSH = new AtomicInteger(0);
+    private static final AtomicInteger PENDING_TRACKERS_FLUSH = new AtomicInteger(0);
 
     static {
-        // === Ad Server, Popup & Network Domains ===
-        BLOCKED_ADS.add("doubleclick.net");
-        BLOCKED_ADS.add("googlesyndication.com");
-        BLOCKED_ADS.add("googleadservices.com");
-        BLOCKED_ADS.add("adservice.google.com");
-        BLOCKED_ADS.add("pagead2.googlesyndication.com");
-        BLOCKED_ADS.add("pagead.googlesyndication.com");
-        BLOCKED_ADS.add("amazon-adsystem.com");
-        BLOCKED_ADS.add("adnxs.com");
-        BLOCKED_ADS.add("criteo.com");
-        BLOCKED_ADS.add("outbrain.com");
-        BLOCKED_ADS.add("taboola.com");
-        BLOCKED_ADS.add("popads.net");
-        BLOCKED_ADS.add("popcash.net");
-        BLOCKED_ADS.add("adform.net");
-        BLOCKED_ADS.add("rubiconproject.com");
-        BLOCKED_ADS.add("pubmatic.com");
-        BLOCKED_ADS.add("moatads.com");
-        BLOCKED_ADS.add("openx.net");
-        BLOCKED_ADS.add("exponential.com");
-        BLOCKED_ADS.add("adcolony.com");
-        BLOCKED_ADS.add("vungle.com");
-        BLOCKED_ADS.add("inmobi.com");
-        BLOCKED_ADS.add("unityads.unity3d.com");
-        BLOCKED_ADS.add("adkey.biz");
-        BLOCKED_ADS.add("adsterra.com");
-        BLOCKED_ADS.add("propellerads.com");
-        BLOCKED_ADS.add("exoclick.com");
-        BLOCKED_ADS.add("juicyads.com");
-        BLOCKED_ADS.add("clickadu.com");
-        BLOCKED_ADS.add("adcash.com");
-        BLOCKED_ADS.add("adroll.com");
-        BLOCKED_ADS.add("mgid.com");
-        BLOCKED_ADS.add("revcontent.com");
-        BLOCKED_ADS.add("applovin.com");
-        BLOCKED_ADS.add("ironsrc.com");
-        BLOCKED_ADS.add("chartboost.com");
-        BLOCKED_ADS.add("fyber.com");
-        BLOCKED_ADS.add("leadbolt.com");
-        BLOCKED_ADS.add("adtop.net");
-        BLOCKED_ADS.add("bidswitch.net");
-        BLOCKED_ADS.add("casalemedia.com");
-        BLOCKED_ADS.add("contextweb.com");
-        BLOCKED_ADS.add("indexww.com");
-        BLOCKED_ADS.add("liadm.com");
-        BLOCKED_ADS.add("media.net");
-        BLOCKED_ADS.add("smartadserver.com");
-        BLOCKED_ADS.add("yieldmo.com");
-        BLOCKED_ADS.add("zemanta.com");
-        BLOCKED_ADS.add("ad-delivery.net");
-        BLOCKED_ADS.add("adhigh.net");
-        BLOCKED_ADS.add("adsystem.ru");
-        BLOCKED_ADS.add("aniview.com");
-        BLOCKED_ADS.add("beop.io");
-        BLOCKED_ADS.add("brid.tv");
-        BLOCKED_ADS.add("cootlogix.com");
-        BLOCKED_ADS.add("media.admob.com");
-        BLOCKED_ADS.add("googleads.g.doubleclick.net");
-        BLOCKED_ADS.add("static.doubleclick.net");
+        String[] ads = {
+                "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+                "adservice.google.com", "pagead2.googlesyndication.com", "pagead.googlesyndication.com",
+                "amazon-adsystem.com", "adnxs.com", "criteo.com", "outbrain.com", "taboola.com",
+                "popads.net", "popcash.net", "adform.net", "rubiconproject.com", "pubmatic.com",
+                "moatads.com", "openx.net", "exponential.com", "adcolony.com", "vungle.com",
+                "inmobi.com", "unityads.unity3d.com", "adkey.biz", "adsterra.com", "propellerads.com",
+                "exoclick.com", "juicyads.com", "clickadu.com", "adcash.com", "adroll.com",
+                "mgid.com", "revcontent.com", "applovin.com", "ironsrc.com", "chartboost.com",
+                "fyber.com", "leadbolt.com", "adtop.net", "bidswitch.net", "casalemedia.com",
+                "contextweb.com", "indexww.com", "liadm.com", "media.net", "smartadserver.com",
+                "yieldmo.com", "zemanta.com", "ad-delivery.net", "adhigh.net", "adsystem.ru",
+                "aniview.com", "beop.io", "brid.tv", "cootlogix.com", "media.admob.com",
+                "googleads.g.doubleclick.net", "static.doubleclick.net"
+        };
+        Collections.addAll(BLOCKED_ADS, ads);
 
-        // === Tracker & Analytics Domains ===
-        BLOCKED_TRACKERS.add("google-analytics.com");
-        BLOCKED_TRACKERS.add("analytics.google.com");
-        BLOCKED_TRACKERS.add("googletagmanager.com");
-        BLOCKED_TRACKERS.add("scorecardresearch.com");
-        BLOCKED_TRACKERS.add("facebook.net/connect/xbp");
-        BLOCKED_TRACKERS.add("connect.facebook.net");
-        BLOCKED_TRACKERS.add("analytics.tiktok.com");
-        BLOCKED_TRACKERS.add("ads.twitter.com");
-        BLOCKED_TRACKERS.add("quantserve.com");
-        BLOCKED_TRACKERS.add("mixpanel.com");
-        BLOCKED_TRACKERS.add("segment.io");
-        BLOCKED_TRACKERS.add("hotjar.com");
-        BLOCKED_TRACKERS.add("bugsnag.com");
-        BLOCKED_TRACKERS.add("clarity.ms");
-        BLOCKED_TRACKERS.add("newrelic.com");
-        BLOCKED_TRACKERS.add("sentry.io");
-        BLOCKED_TRACKERS.add("amplitude.com");
-        BLOCKED_TRACKERS.add("appsflyer.com");
-        BLOCKED_TRACKERS.add("adjust.com");
-        BLOCKED_TRACKERS.add("branch.io");
-        BLOCKED_TRACKERS.add("omtrdc.net");
-        BLOCKED_TRACKERS.add("demdex.net");
-        BLOCKED_TRACKERS.add("everesttech.net");
-        BLOCKED_TRACKERS.add("krxd.net");
-        BLOCKED_TRACKERS.add("bluekai.com");
-        BLOCKED_TRACKERS.add("mathtag.com");
-        BLOCKED_TRACKERS.add("tns-counter.ru");
-        BLOCKED_TRACKERS.add("statcounter.com");
+        String[] trackers = {
+                "google-analytics.com", "analytics.google.com", "googletagmanager.com",
+                "scorecardresearch.com", "connect.facebook.net", "analytics.tiktok.com",
+                "ads.twitter.com", "quantserve.com", "mixpanel.com", "segment.io",
+                "hotjar.com", "bugsnag.com", "clarity.ms", "newrelic.com", "sentry.io",
+                "amplitude.com", "appsflyer.com", "adjust.com", "branch.io", "omtrdc.net",
+                "demdex.net", "everesttech.net", "krxd.net", "bluekai.com", "mathtag.com",
+                "tns-counter.ru", "statcounter.com"
+        };
+        Collections.addAll(BLOCKED_TRACKERS, trackers);
     }
 
+    private AdBlocker() {}
+
+    /** Checks if {@code url} is an ad or tracker in O(labels) host-suffix time. */
     public static boolean isAdOrTracker(String url) {
         return isAdOrTracker(url, null, null);
     }
 
+    /** Checks if {@code url} should be blocked given the current page host and preferences. */
     public static boolean isAdOrTracker(String url, String pageHost, PreferenceManager prefManager) {
         if (url == null || url.isEmpty()) return false;
         if (pageHost != null && prefManager != null && prefManager.isSiteShieldsDisabled(pageHost)) {
             return false;
         }
 
-        String lowerUrl = url.toLowerCase();
+        boolean blockAds = prefManager == null || prefManager.isAdBlockEnabled();
+        boolean blockTrackers = prefManager == null || prefManager.isTrackerBlockEnabled();
+        if (!blockAds && !blockTrackers) return false;
 
-        // Check Tracker list first
-        for (String domain : BLOCKED_TRACKERS) {
-            if (lowerUrl.contains(domain)) {
-                if (pageHost != null) {
-                    recordBlockedTracker(pageHost, prefManager);
-                }
+        String host = extractHost(url);
+        if (host != null) {
+            if (blockTrackers && matchesDomainSet(host, BLOCKED_TRACKERS)) {
+                recordBlockedTracker(pageHost, prefManager);
                 return true;
             }
-        }
-
-        // Check Ad list
-        for (String domain : BLOCKED_ADS) {
-            if (lowerUrl.contains(domain)) {
-                if (pageHost != null) {
-                    recordBlockedAd(pageHost, prefManager);
-                }
-                return true;
-            }
-        }
-
-        // Common ad path patterns & YouTube ad endpoints
-        if (lowerUrl.contains("/pagead/") || lowerUrl.contains("/googleads")
-                || lowerUrl.contains("ad_status") || lowerUrl.contains("video_ad_")
-                || lowerUrl.contains("ad_banner") || lowerUrl.contains("/popunder")
-                || lowerUrl.contains("/ad-provider/") || lowerUrl.contains("show_ad.js")
-                || lowerUrl.contains("adservice") || lowerUrl.contains("adserver")
-                || lowerUrl.contains("/api/stats/ads") || lowerUrl.contains("ptracking")
-                || lowerUrl.contains("get_midroll_info") || lowerUrl.contains("gtag/js")
-                || lowerUrl.contains("fbevents.js") || lowerUrl.contains("pixel.js")) {
-            if (pageHost != null) {
+            if (blockAds && matchesDomainSet(host, BLOCKED_ADS)) {
                 recordBlockedAd(pageHost, prefManager);
+                return true;
             }
-            return true;
+        }
+
+        if (blockAds) {
+            String lowerUrl = url.toLowerCase();
+            if (lowerUrl.contains("/pagead/") || lowerUrl.contains("/googleads")
+                    || lowerUrl.contains("ad_status") || lowerUrl.contains("video_ad_")
+                    || lowerUrl.contains("ad_banner") || lowerUrl.contains("/popunder")
+                    || lowerUrl.contains("/ad-provider/") || lowerUrl.contains("show_ad.js")
+                    || lowerUrl.contains("/api/stats/ads") || lowerUrl.contains("get_midroll_info")
+                    || lowerUrl.contains("gtag/js") || lowerUrl.contains("fbevents.js")) {
+                recordBlockedAd(pageHost, prefManager);
+                return true;
+            }
         }
 
         return false;
     }
 
+    private static String extractHost(String url) {
+        try {
+            String host = Uri.parse(url).getHost();
+            return host != null ? host.toLowerCase() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Walks domain labels right-to-left for O(1) exact/subdomain matching. */
+    static boolean matchesDomainSet(String host, Set<String> domainSet) {
+        String current = host;
+        while (current != null && !current.isEmpty()) {
+            if (domainSet.contains(current)) return true;
+            int dot = current.indexOf('.');
+            if (dot < 0 || dot == current.length() - 1) break;
+            current = current.substring(dot + 1);
+        }
+        return false;
+    }
+
     private static void recordBlockedAd(String host, PreferenceManager prefManager) {
-        String cleanHost = host.toLowerCase().replace("www.", "");
-        SITE_ADS_BLOCKED.computeIfAbsent(cleanHost, k -> new AtomicInteger(0)).incrementAndGet();
-        if (prefManager != null) {
-            prefManager.incrementLifetimeBlockedAds(1);
+        if (host != null) {
+            String cleanHost = host.toLowerCase().replace("www.", "");
+            synchronized (SITE_ADS_BLOCKED) {
+                AtomicInteger counter = SITE_ADS_BLOCKED.get(cleanHost);
+                if (counter == null) {
+                    counter = new AtomicInteger(0);
+                    SITE_ADS_BLOCKED.put(cleanHost, counter);
+                }
+                counter.incrementAndGet();
+            }
+        }
+        if (prefManager != null && PENDING_ADS_FLUSH.incrementAndGet() >= 5) {
+            int batch = PENDING_ADS_FLUSH.getAndSet(0);
+            if (batch > 0) prefManager.incrementLifetimeBlockedAds(batch);
         }
     }
 
     private static void recordBlockedTracker(String host, PreferenceManager prefManager) {
-        String cleanHost = host.toLowerCase().replace("www.", "");
-        SITE_TRACKERS_BLOCKED.computeIfAbsent(cleanHost, k -> new AtomicInteger(0)).incrementAndGet();
-        if (prefManager != null) {
-            prefManager.incrementLifetimeBlockedTrackers(1);
+        if (host != null) {
+            String cleanHost = host.toLowerCase().replace("www.", "");
+            synchronized (SITE_TRACKERS_BLOCKED) {
+                AtomicInteger counter = SITE_TRACKERS_BLOCKED.get(cleanHost);
+                if (counter == null) {
+                    counter = new AtomicInteger(0);
+                    SITE_TRACKERS_BLOCKED.put(cleanHost, counter);
+                }
+                counter.incrementAndGet();
+            }
+        }
+        if (prefManager != null && PENDING_TRACKERS_FLUSH.incrementAndGet() >= 5) {
+            int batch = PENDING_TRACKERS_FLUSH.getAndSet(0);
+            if (batch > 0) prefManager.incrementLifetimeBlockedTrackers(batch);
         }
     }
 
@@ -196,41 +193,31 @@ public class AdBlocker {
         SITE_TRACKERS_BLOCKED.remove(cleanHost);
     }
 
+    /**
+     * Safe cosmetic CSS filter avoiding broad wildcard substrings like [class*="ad-"]
+     * that break legitimate layouts (e.g. "head-", "read-", "load-"), and without
+     * infinite background polling timers.
+     */
     public static String getCosmeticAdBlockScript() {
-        return "(function() {" +
-                "var style = document.createElement('style');" +
-                "style.type = 'text/css';" +
-                "style.innerHTML = '" +
-                "ins.adsbygoogle, .ad-container, .ad-slot, .ad-wrapper, [id^=\"google_ads\"], " +
-                ".native-ad, .sponsored-post, .sponsored-ad, .ad-banner, .banner-ad, " +
-                ".ad_box, .ad_wrapper, .ad_container, .ad_slot, .ad-unit, .ad-block, " +
-                "[class*=\"ad-\"], [class*=\"-ad\"], [id*=\"ad-\"], [id*=\"-ad\"], " +
-                ".ytp-ad-module, .ytp-ad-overlay-container, #player-ads, " +
-                "ytd-promoted-sparkles-web-renderer, ytd-display-ad-renderer, " +
-                "ytd-action-companion-ad-renderer, ytd-banner-promo-renderer, " +
-                "ytd-statement-banner-renderer, ytd-in-feed-ad-layout-renderer " +
-                "{ display: none !important; visibility: hidden !important; opacity: 0 !important; height: 0 !important; width: 0 !important; pointer-events: none !important; }';" +
-                "if (document.head) document.head.appendChild(style);" +
-                "setInterval(function() {" +
-                "  var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-skip-button-slot');" +
-                "  if (skipBtn) { skipBtn.click(); }" +
-                "}, 400);" +
+        return "(function(){" +
+                "if(document.getElementById('deerone-cosmetic-adblock')) return;" +
+                "var s=document.createElement('style');" +
+                "s.id='deerone-cosmetic-adblock';" +
+                "s.textContent='ins.adsbygoogle,.adsbygoogle,.ad-container,.ad-slot,.ad-wrapper," +
+                "[id^=\"google_ads_\"],.sponsored-post,.sponsored-ad,.ytp-ad-module," +
+                ".ytp-ad-overlay-container,#player-ads,ytd-promoted-sparkles-web-renderer," +
+                "ytd-display-ad-renderer,ytd-action-companion-ad-renderer{display:none!important;}';" +
+                "(document.head||document.documentElement).appendChild(s);" +
                 "})();";
-    }
-
-    public static WebResourceResponse createEmptyResource() {
-        return createEmptyResource(null);
     }
 
     public static WebResourceResponse createEmptyResource(String url) {
         String mime = "text/plain";
         if (url != null) {
             String lower = url.toLowerCase();
-            if (lower.endsWith(".js") || lower.contains(".js?")) {
-                mime = "application/javascript";
-            } else if (lower.endsWith(".css") || lower.contains(".css?")) {
-                mime = "text/css";
-            } else if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".gif") || lower.endsWith(".ico") || lower.endsWith(".webp")) {
+            if (lower.endsWith(".js") || lower.contains(".js?")) mime = "application/javascript";
+            else if (lower.endsWith(".css") || lower.contains(".css?")) mime = "text/css";
+            else if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".gif") || lower.endsWith(".webp")) {
                 mime = "image/png";
             }
         }
