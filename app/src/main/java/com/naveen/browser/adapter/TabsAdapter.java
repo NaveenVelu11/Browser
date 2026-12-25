@@ -64,8 +64,10 @@ public class TabsAdapter extends RecyclerView.Adapter<TabsAdapter.ViewHolder> {
         holder.imgThumbnail.setVisibility(isGridMode ? View.VISIBLE : View.GONE);
         if (isGridMode) {
             if (tab.getThumbnail() != null && !tab.getThumbnail().isRecycled()) {
+                holder.imgThumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 holder.imgThumbnail.setImageBitmap(tab.getThumbnail());
             } else {
+                holder.imgThumbnail.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
                 holder.imgThumbnail.setImageResource(tab.isIncognito() ? R.drawable.ic_incognito : R.drawable.ic_browser);
             }
         }

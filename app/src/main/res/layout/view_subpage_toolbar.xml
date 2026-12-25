@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/subpage_toolbar_root"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:background="?attr/colorCardBackground"
+    android:elevation="2dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/spacing_xs"
+    android:paddingEnd="@dimen/spacing_sm">
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/btn_toolbar_back"
+        android:layout_width="@dimen/touch_target_min"
+        android:layout_height="@dimen/touch_target_min"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/back"
+        app:srcCompat="@drawable/ic_back"
+        app:tint="?attr/colorTextPrimary" />
+
+    <TextView
+        android:id="@+id/txt_toolbar_title"
+        style="@style/TextAppearance.DeerOne.Headline"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/spacing_sm"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1" />
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/btn_toolbar_action"
+        android:layout_width="@dimen/touch_target_min"
+        android:layout_height="@dimen/touch_target_min"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_add"
+        app:tint="?attr/colorTextPrimary" />
+</LinearLayout>

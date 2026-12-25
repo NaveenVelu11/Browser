@@ -1,7 +1,10 @@
 package com.naveen.browser.ui.devtools;
 
 import android.os.Bundle;
-import android.view.ViewGroup;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -9,10 +12,11 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.naveen.browser.R;
 import com.naveen.browser.utils.PreferenceManager;
 
 /**
- * Experimental Flags page (chrome://flags equivalent) for power users and developers.
+ * Experimental & Developer Flags page using unified subpage toolbar and BrowserSwitchRow components.
  */
 public class FlagsActivity extends AppCompatActivity {
 
@@ -21,50 +25,61 @@ public class FlagsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         PreferenceManager pref = new PreferenceManager(this);
 
-        ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
 
-        TextView title = new TextView(this);
-        title.setText("Experiments & Flags");
-        title.setTextSize(20);
-        title.setPadding(0, 0, 0, pad);
-        root.addView(title);
+        View toolbar = LayoutInflater.from(this).inflate(R.layout.view_subpage_toolbar, root, false);
+        ImageButton btnBack = toolbar.findViewById(R.id.btn_toolbar_back);
+        TextView txtTitle = toolbar.findViewById(R.id.txt_toolbar_title);
+        if (txtTitle != null) txtTitle.setText("Developer Flags");
+        if (btnBack != null) btnBack.setOnClickListener(v -> finish());
+        root.addView(toolbar);
 
-        addFlag(root, "WebView Remote Debugging (chrome://inspect)",
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+
+        addFlag(list, "WebView Remote Debugging", "Enable chrome://inspect over ADB",
                 pref.isWebViewDebuggingEnabled(), pref::setWebViewDebuggingEnabled);
-        addFlag(root, "Algorithmic Darkening / Force Dark Web Content",
+        addFlag(list, "Algorithmic Darkening", "Force dark web content in Dark Mode",
                 pref.isForceDarkWebEnabled(), pref::setForceDarkWebEnabled);
-        addFlag(root, "Background Tab Suspension (100+ Tabs RAM Saver)",
+        addFlag(list, "Background Tab Suspension", "Hibernate offscreen tabs on low RAM",
                 pref.isTabSuspensionEnabled(), pref::setTabSuspensionEnabled);
-        addFlag(root, "DNS-over-HTTPS (DoH)",
+        addFlag(list, "DNS-over-HTTPS (DoH)", "Resolve DNS queries over HTTPS",
                 pref.isDohEnabled(), pref::setDohEnabled);
-        addFlag(root, "Fingerprinting Protection",
+        addFlag(list, "Fingerprinting Protection", "Normalize navigator hardware signals",
                 pref.isFingerprintingProtectionEnabled(), pref::setFingerprintingProtectionEnabled);
-        addFlag(root, "Strict SSL Mode (Block Untrusted Certificates)",
+        addFlag(list, "Strict SSL Mode", "Block untrusted certificates without bypass",
                 pref.isStrictSslEnabled(), pref::setStrictSslEnabled);
-        addFlag(root, "Auto Picture-in-Picture on Leave",
+        addFlag(list, "Auto Picture-in-Picture", "Enter PiP automatically on fullscreen video",
                 pref.isAutoPipEnabled(), pref::setAutoPipEnabled);
-        addFlag(root, "Force Enable Zoom on All Sites",
+        addFlag(list, "Force Enable Zoom", "Override website zoom restrictions",
                 pref.isForceEnableZoom(), pref::setForceEnableZoom);
 
-        scroll.addView(root, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
+        scroll.addView(list);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
     }
 
     private interface BoolSetter {
         void set(boolean val);
     }
 
-    private void addFlag(LinearLayout parent, String label, boolean initial, BoolSetter setter) {
-        SwitchMaterial sw = new SwitchMaterial(this);
-        sw.setText(label);
+    private void addFlag(LinearLayout parent, String title, String subtitle, boolean initial, BoolSetter setter) {
+        View row = LayoutInflater.from(this).inflate(R.layout.item_setting_switch, parent, false);
+        ImageView icon = row.findViewById(R.id.img_setting_icon);
+        TextView tvTitle = row.findViewById(R.id.txt_setting_title);
+        TextView tvSub = row.findViewById(R.id.txt_setting_subtitle);
+        SwitchMaterial sw = row.findViewById(R.id.switch_setting);
+
+        if (icon != null) icon.setImageResource(R.drawable.ic_settings);
+        tvTitle.setText(title);
+        tvSub.setText(subtitle);
+        tvSub.setVisibility(View.VISIBLE);
         sw.setChecked(initial);
-        sw.setPadding(0, 20, 0, 20);
         sw.setOnCheckedChangeListener((btn, checked) -> setter.set(checked));
-        parent.addView(sw);
+        row.setOnClickListener(v -> sw.toggle());
+        parent.addView(row);
     }
 }

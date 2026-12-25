@@ -2,9 +2,11 @@ package com.naveen.browser.ui.readinglist;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -13,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.naveen.browser.R;
 import com.naveen.browser.db.DatabaseHelper;
 import com.naveen.browser.di.AppExecutors;
 import com.naveen.browser.model.ReadingListItem;
@@ -22,42 +25,39 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Reading List and Offline Pages manager.
+ * Reading List and Offline Pages manager using unified subpage toolbar and row components.
  */
 public class ReadingListActivity extends AppCompatActivity {
 
     private DatabaseHelper db;
     private final List<ReadingListItem> items = new ArrayList<>();
     private ReadingAdapter adapter;
-    private TextView txtEmpty;
+    private View emptyView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_list_screen);
+
         db = DatabaseHelper.getInstance(this);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        ImageButton btnBack = findViewById(R.id.btn_toolbar_back);
+        TextView txtTitle = findViewById(R.id.txt_toolbar_title);
+        RecyclerView rv = findViewById(R.id.recycler_list);
+        emptyView = findViewById(R.id.view_empty);
 
-        TextView title = new TextView(this);
-        title.setText("Reading List & Offline Pages");
-        title.setTextSize(20);
-        title.setPadding(pad, pad, pad, pad);
-        root.addView(title);
+        if (txtTitle != null) txtTitle.setText("Reading List");
+        if (btnBack != null) btnBack.setOnClickListener(v -> finish());
+        if (emptyView != null) {
+            TextView t = emptyView.findViewById(R.id.txt_empty_title);
+            TextView s = emptyView.findViewById(R.id.txt_empty_subtitle);
+            if (t != null) t.setText("Reading List is empty");
+            if (s != null) s.setText("Pages saved for offline reading will appear here.");
+        }
 
-        txtEmpty = new TextView(this);
-        txtEmpty.setText("No saved reading list articles yet.");
-        txtEmpty.setPadding(pad, pad, pad, pad);
-        root.addView(txtEmpty);
-
-        RecyclerView rv = new RecyclerView(this);
         rv.setLayoutManager(new LinearLayoutManager(this));
         adapter = new ReadingAdapter();
         rv.setAdapter(adapter);
-        root.addView(rv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        setContentView(root);
         loadData();
     }
 
@@ -68,7 +68,7 @@ public class ReadingListActivity extends AppCompatActivity {
                 items.clear();
                 items.addAll(list);
                 adapter.notifyDataSetChanged();
-                txtEmpty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+                if (emptyView != null) emptyView.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
             });
         });
     }
@@ -77,23 +77,19 @@ public class ReadingListActivity extends AppCompatActivity {
         @NonNull
         @Override
         public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            LinearLayout row = new LinearLayout(parent.getContext());
-            row.setOrientation(LinearLayout.VERTICAL);
-            int p = (int) (14 * parent.getResources().getDisplayMetrics().density);
-            row.setPadding(p, p, p, p);
-            TextView tv1 = new TextView(parent.getContext()); tv1.setTextSize(15);
-            TextView tv2 = new TextView(parent.getContext()); tv2.setTextSize(12);
-            row.addView(tv1); row.addView(tv2);
-            return new VH(row, tv1, tv2);
+            View row = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_setting_row, parent, false);
+            return new VH(row);
         }
 
         @Override
         public void onBindViewHolder(@NonNull VH holder, int position) {
             ReadingListItem item = items.get(position);
-            String badge = (item.getOfflineArchivePath() != null ? "[OFFLINE] " : "")
-                    + (item.isRead() ? "[READ] " : "");
-            holder.t1.setText(badge + item.getTitle());
-            holder.t2.setText(item.getUrl());
+            holder.icon.setImageResource(R.drawable.ic_reader);
+            String badge = (item.getOfflineArchivePath() != null ? "[Offline] " : "")
+                    + (item.isRead() ? "[Read] " : "");
+            holder.title.setText(badge + item.getTitle());
+            holder.sub.setVisibility(View.VISIBLE);
+            holder.sub.setText(item.getUrl());
             holder.itemView.setOnClickListener(v -> {
                 String target = item.getOfflineArchivePath() != null && new File(item.getOfflineArchivePath()).exists()
                         ? "file://" + item.getOfflineArchivePath() : item.getUrl();
@@ -105,13 +101,12 @@ public class ReadingListActivity extends AppCompatActivity {
             holder.itemView.setOnLongClickListener(v -> {
                 new AlertDialog.Builder(ReadingListActivity.this)
                         .setTitle(item.getTitle())
-                        .setItems(new String[]{item.isRead() ? "Mark Unread" : "Mark Read", "Delete"}, (d, w) -> {
-                            AppExecutors.getInstance().diskIO().execute(() -> {
-                                if (w == 0) db.markReadingListRead(item.getId(), !item.isRead());
-                                else db.deleteReadingListItem(item.getId());
-                                AppExecutors.getInstance().mainThread().execute(ReadingListActivity.this::loadData);
-                            });
-                        }).show();
+                        .setItems(new String[]{item.isRead() ? "Mark Unread" : "Mark Read", "Delete"}, (d, w) ->
+                                AppExecutors.getInstance().diskIO().execute(() -> {
+                                    if (w == 0) db.markReadingListRead(item.getId(), !item.isRead());
+                                    else db.deleteReadingListItem(item.getId());
+                                    AppExecutors.getInstance().mainThread().execute(ReadingListActivity.this::loadData);
+                                })).show();
                 return true;
             });
         }
@@ -120,8 +115,14 @@ public class ReadingListActivity extends AppCompatActivity {
         public int getItemCount() { return items.size(); }
 
         class VH extends RecyclerView.ViewHolder {
-            final TextView t1, t2;
-            VH(View v, TextView t1, TextView t2) { super(v); this.t1 = t1; this.t2 = t2; }
+            final ImageView icon;
+            final TextView title, sub;
+            VH(View v) {
+                super(v);
+                icon = v.findViewById(R.id.img_setting_icon);
+                title = v.findViewById(R.id.txt_setting_title);
+                sub = v.findViewById(R.id.txt_setting_subtitle);
+            }
         }
     }
 }

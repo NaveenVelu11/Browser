@@ -4,10 +4,13 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -21,6 +24,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.naveen.browser.R;
 import com.naveen.browser.data.repository.PasswordRepository;
 import com.naveen.browser.di.AppExecutors;
 import com.naveen.browser.model.SavedCredential;
@@ -31,68 +35,68 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Encrypted Password Manager with Biometric unlock, secure password generator,
- * and k-anonymity breach leak detection.
+ * Encrypted Password Manager using unified subpage toolbar, BrowserSettingRow items,
+ * BiometricPrompt unlock, and k-anonymity leak detection.
  */
 public class PasswordManagerActivity extends AppCompatActivity {
 
     private PasswordRepository repository;
     private RecyclerView recyclerView;
-    private TextView txtStatus;
+    private View emptyView;
+    private TextView txtSubtitle;
     private final List<SavedCredential> items = new ArrayList<>();
     private CredentialAdapter adapter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_list_screen);
+
         repository = new PasswordRepository(this);
         PreferenceManager pref = new PreferenceManager(this);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        ImageButton btnBack = findViewById(R.id.btn_toolbar_back);
+        TextView txtTitle = findViewById(R.id.txt_toolbar_title);
+        ImageButton btnAction = findViewById(R.id.btn_toolbar_action);
+        txtSubtitle = findViewById(R.id.txt_list_subtitle);
+        recyclerView = findViewById(R.id.recycler_list);
+        emptyView = findViewById(R.id.view_empty);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setPadding(pad, pad, pad, pad);
-        TextView title = new TextView(this);
-        title.setText("Password Manager");
-        title.setTextSize(20);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        header.addView(title);
+        if (txtTitle != null) txtTitle.setText("Passwords");
+        if (btnBack != null) btnBack.setOnClickListener(v -> finish());
+        if (btnAction != null) {
+            btnAction.setVisibility(View.VISIBLE);
+            btnAction.setImageResource(R.drawable.ic_add);
+            btnAction.setContentDescription("Password Options");
+            btnAction.setOnClickListener(v -> showOptionsMenu());
+        }
 
-        Button btnAdd = new Button(this);
-        btnAdd.setText("+ Add");
-        btnAdd.setOnClickListener(v -> showAddCredentialDialog());
-        header.addView(btnAdd);
+        if (emptyView != null) {
+            TextView t = emptyView.findViewById(R.id.txt_empty_title);
+            TextView s = emptyView.findViewById(R.id.txt_empty_subtitle);
+            if (t != null) t.setText("No saved passwords");
+            if (s != null) s.setText("Tap + to save a login or generate a strong password.");
+        }
 
-        Button btnCheckLeaks = new Button(this);
-        btnCheckLeaks.setText("Check Leaks");
-        btnCheckLeaks.setOnClickListener(v -> runLeakCheck());
-        header.addView(btnCheckLeaks);
-
-        root.addView(header);
-
-        txtStatus = new TextView(this);
-        txtStatus.setPadding(pad, 0, pad, pad);
-        txtStatus.setText("Locked");
-        root.addView(txtStatus);
-
-        recyclerView = new RecyclerView(this);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
         adapter = new CredentialAdapter();
         recyclerView.setAdapter(adapter);
         recyclerView.setVisibility(View.GONE);
-        root.addView(recyclerView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        setContentView(root);
 
         if (pref.isBiometricPasswordsEnabled() && canAuthenticateBiometric()) {
             authenticate();
         } else {
             unlockAndLoad();
         }
+    }
+
+    private void showOptionsMenu() {
+        new AlertDialog.Builder(this)
+                .setTitle("Password Manager")
+                .setItems(new String[]{"Add Saved Login", "Check Passwords for Breaches"}, (d, w) -> {
+                    if (w == 0) showAddCredentialDialog();
+                    else runLeakCheck();
+                }).show();
     }
 
     private boolean canAuthenticateBiometric() {
@@ -132,7 +136,13 @@ public class PasswordManagerActivity extends AppCompatActivity {
                 items.clear();
                 items.addAll(loaded);
                 adapter.notifyDataSetChanged();
-                txtStatus.setText(items.isEmpty() ? "No saved passwords yet." : items.size() + " saved credentials (AES-256 encrypted)");
+                if (txtSubtitle != null) {
+                    txtSubtitle.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
+                    txtSubtitle.setText(items.size() + " saved credentials (AES-256 encrypted)");
+                }
+                if (emptyView != null) {
+                    emptyView.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+                }
             });
         });
     }
@@ -142,17 +152,9 @@ public class PasswordManagerActivity extends AppCompatActivity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(40, 20, 40, 10);
 
-        EditText editHost = new EditText(this);
-        editHost.setHint("Website (e.g. github.com)");
-        layout.addView(editHost);
-
-        EditText editUser = new EditText(this);
-        editUser.setHint("Username or Email");
-        layout.addView(editUser);
-
-        EditText editPass = new EditText(this);
-        editPass.setHint("Password");
-        layout.addView(editPass);
+        EditText editHost = new EditText(this); editHost.setHint("Website (e.g. github.com)"); layout.addView(editHost);
+        EditText editUser = new EditText(this); editUser.setHint("Username or Email"); layout.addView(editUser);
+        EditText editPass = new EditText(this); editPass.setHint("Password"); layout.addView(editPass);
 
         Button btnGen = new Button(this);
         btnGen.setText("Generate Strong Password");
@@ -192,7 +194,7 @@ public class PasswordManagerActivity extends AppCompatActivity {
                 unlockAndLoad();
                 Toast.makeText(this, finalLeaked == 0
                         ? "No compromised passwords found!"
-                        : finalLeaked + " password(s) found in data breaches!", Toast.LENGTH_LONG).show();
+                        : finalLeaked + " password(s) found in breaches!", Toast.LENGTH_LONG).show();
             });
         });
     }
@@ -201,52 +203,45 @@ public class PasswordManagerActivity extends AppCompatActivity {
         @NonNull
         @Override
         public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            LinearLayout row = new LinearLayout(parent.getContext());
-            row.setOrientation(LinearLayout.VERTICAL);
-            int p = (int) (14 * parent.getResources().getDisplayMetrics().density);
-            row.setPadding(p, p, p, p);
-            TextView tv1 = new TextView(parent.getContext());
-            tv1.setTextSize(15);
-            TextView tv2 = new TextView(parent.getContext());
-            tv2.setTextSize(13);
-            row.addView(tv1);
-            row.addView(tv2);
-            return new VH(row, tv1, tv2);
+            View row = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_setting_row, parent, false);
+            return new VH(row);
         }
 
         @Override
         public void onBindViewHolder(@NonNull VH holder, int position) {
             SavedCredential c = items.get(position);
-            String warn = c.isCompromised() ? " [BREACHED]" : "";
-            holder.title.setText(c.getOriginHost() + warn);
+            holder.icon.setImageResource(R.drawable.ic_lock);
+            holder.title.setText(c.getOriginHost() + (c.isCompromised() ? " (Breached)" : ""));
+            holder.sub.setVisibility(View.VISIBLE);
             holder.sub.setText(c.getUsername() + " • ••••••••");
-            holder.itemView.setOnClickListener(v -> {
-                new AlertDialog.Builder(PasswordManagerActivity.this)
-                        .setTitle(c.getOriginHost())
-                        .setMessage("Username: " + c.getUsername() + "\nPassword: " + c.getPassword())
-                        .setPositiveButton("Copy Password", (d, w) -> {
-                            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Password", c.getPassword()));
-                            Toast.makeText(PasswordManagerActivity.this, "Password copied", Toast.LENGTH_SHORT).show();
-                        })
-                        .setNegativeButton("Delete", (d, w) -> AppExecutors.getInstance().diskIO().execute(() -> {
-                            repository.delete(c.getId());
-                            AppExecutors.getInstance().mainThread().execute(PasswordManagerActivity.this::unlockAndLoad);
-                        }))
-                        .setNeutralButton("Close", null)
-                        .show();
-            });
+            holder.itemView.setOnClickListener(v ->
+                    new AlertDialog.Builder(PasswordManagerActivity.this)
+                            .setTitle(c.getOriginHost())
+                            .setMessage("Username: " + c.getUsername() + "\nPassword: " + c.getPassword())
+                            .setPositiveButton("Copy Password", (d, w) -> {
+                                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Password", c.getPassword()));
+                                Toast.makeText(PasswordManagerActivity.this, "Password copied", Toast.LENGTH_SHORT).show();
+                            })
+                            .setNegativeButton("Delete", (d, w) -> AppExecutors.getInstance().diskIO().execute(() -> {
+                                repository.delete(c.getId());
+                                AppExecutors.getInstance().mainThread().execute(PasswordManagerActivity.this::unlockAndLoad);
+                            }))
+                            .setNeutralButton("Close", null)
+                            .show());
         }
 
         @Override
         public int getItemCount() { return items.size(); }
 
         class VH extends RecyclerView.ViewHolder {
+            final ImageView icon;
             final TextView title, sub;
-            VH(View itemView, TextView title, TextView sub) {
-                super(itemView);
-                this.title = title;
-                this.sub = sub;
+            VH(View v) {
+                super(v);
+                icon = v.findViewById(R.id.img_setting_icon);
+                title = v.findViewById(R.id.txt_setting_title);
+                sub = v.findViewById(R.id.txt_setting_subtitle);
             }
         }
     }

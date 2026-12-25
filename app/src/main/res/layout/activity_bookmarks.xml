@@ -25,6 +25,7 @@
             app:tint="?attr/colorTextPrimary" />
 
         <TextView
+            android:id="@+id/txt_bookmarks_title"
             style="@style/TextAppearance.DeerOne.Headline"
             android:layout_width="0dp"
             android:layout_height="wrap_content"

@@ -45,7 +45,13 @@ public class BookmarksAdapter extends RecyclerView.Adapter<BookmarksAdapter.View
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         BookmarkItem item = items.get(position);
         holder.txtTitle.setText(item.getTitle() != null && !item.getTitle().isEmpty() ? item.getTitle() : item.getUrl());
-        holder.txtUrl.setText(item.getUrl());
+        if (item.isFolder()) {
+            holder.imgIcon.setImageResource(R.drawable.ic_folder);
+            holder.txtUrl.setText("Folder");
+        } else {
+            holder.imgIcon.setImageResource(R.drawable.ic_bookmark);
+            holder.txtUrl.setText(item.getUrl());
+        }
 
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) listener.onBookmarkClick(item);
@@ -62,11 +68,13 @@ public class BookmarksAdapter extends RecyclerView.Adapter<BookmarksAdapter.View
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
+        android.widget.ImageView imgIcon;
         TextView txtTitle, txtUrl;
         ImageButton btnDelete;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
+            imgIcon = itemView.findViewById(R.id.img_bookmark_icon);
             txtTitle = itemView.findViewById(R.id.txt_bookmark_title);
             txtUrl = itemView.findViewById(R.id.txt_bookmark_url);
             btnDelete = itemView.findViewById(R.id.btn_delete_bookmark);

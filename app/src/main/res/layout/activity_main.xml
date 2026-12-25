@@ -19,6 +19,11 @@
             android:id="@+id/toolbar_address_bar"
             layout="@layout/toolbar_address_bar" />
 
+        <include
+            android:id="@+id/layout_find_in_page"
+            layout="@layout/dialog_find_in_page"
+            android:visibility="gone" />
+
         <ProgressBar
             android:id="@+id/progress_bar"
             style="?android:attr/progressBarStyleHorizontal"
@@ -73,27 +78,24 @@
                 app:tint="@color/colorWarning" />
 
             <TextView
+                style="@style/TextAppearance.DeerOne.Headline"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Aw, Snap! This tab crashed."
-                android:textColor="?attr/colorTextPrimary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                android:text="Aw, Snap! This tab crashed." />
 
             <TextView
+                style="@style/TextAppearance.DeerOne.SettingSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:text="The webpage renderer stopped unexpectedly. Reload to restore your page."
-                android:textColor="?attr/colorTextSecondary"
-                android:textSize="14sp" />
+                android:text="The webpage renderer stopped unexpectedly. Reload to restore your page." />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_reload_crashed_tab"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_marginTop="20dp"
                 android:text="Reload Tab" />
         </LinearLayout>
@@ -117,44 +119,43 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="12dp"
-            android:paddingTop="6dp"
+            android:paddingTop="8dp"
             android:paddingEnd="12dp"
-            android:paddingBottom="6dp">
+            android:paddingBottom="8dp">
 
             <TextView
                 android:id="@+id/btn_omnibox_paste_go"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:background="@drawable/bg_home_search"
                 android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
                 android:text="Paste &amp; Go"
                 android:textColor="?attr/colorAccentiOS"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/btn_omnibox_copy_url"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_home_search"
                 android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
                 android:text="Copy URL"
                 android:textColor="?attr/colorTextPrimary"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:visibility="gone" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recycler_omnibox_suggestions"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:maxHeight="280dp" />
+            android:layout_height="wrap_content" />
     </LinearLayout>
 
     <!-- Fullscreen Video Container -->

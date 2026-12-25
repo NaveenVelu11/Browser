@@ -58,6 +58,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.naveen.browser.adapter.OmniboxSuggestionsAdapter;
 import com.naveen.browser.adapter.ShortcutsAdapter;
 import com.naveen.browser.adapter.TabsAdapter;
@@ -71,6 +72,7 @@ import com.naveen.browser.dialog.BottomSheetContextMenuDialog;
 import com.naveen.browser.model.ShortcutItem;
 import com.naveen.browser.model.WebTab;
 import com.naveen.browser.ui.main.BrowserViewModel;
+import com.naveen.browser.ui.navigation.BrowserNavigator;
 import com.naveen.browser.utils.AdBlocker;
 import com.naveen.browser.utils.PreferenceManager;
 import com.naveen.browser.utils.WebUtils;
@@ -112,6 +114,8 @@ public class MainActivity extends AppCompatActivity implements BrowserController
     private TextView txtTabCount;
     private View homeScreenLayout;
     private View topBarContainer;
+    private View toolbarAddressBar;
+    private View layoutFindInPage;
     private View centerContainer;
     private View layoutTabCrashed;
 
@@ -175,6 +179,8 @@ public class MainActivity extends AppCompatActivity implements BrowserController
         txtTabCount = findViewById(R.id.txt_tab_count);
         homeScreenLayout = findViewById(R.id.home_screen_layout);
         topBarContainer = findViewById(R.id.top_bar_container);
+        toolbarAddressBar = findViewById(R.id.toolbar_address_bar);
+        layoutFindInPage = findViewById(R.id.layout_find_in_page);
         centerContainer = findViewById(R.id.center_container);
         layoutTabCrashed = findViewById(R.id.layout_tab_crashed);
         layoutOmniboxDropdown = findViewById(R.id.layout_omnibox_dropdown);
@@ -358,8 +364,20 @@ public class MainActivity extends AppCompatActivity implements BrowserController
         if (layoutTabCrashed != null) {
             layoutTabCrashed.setVisibility(tab.isCrashed() ? View.VISIBLE : View.GONE);
         }
+        applyPrivateToolbarTheme(tab.isIncognito());
         updateNavButtons();
         updateTabCount();
+    }
+
+    private void applyPrivateToolbarTheme(boolean isPrivate) {
+        if (toolbarAddressBar == null) return;
+        if (isPrivate) {
+            toolbarAddressBar.setBackgroundColor(ContextCompat.getColor(this, R.color.incognitoBackground));
+        } else {
+            android.util.TypedValue tv = new android.util.TypedValue();
+            getTheme().resolveAttribute(R.attr.colorSurfaceBackground, tv, true);
+            toolbarAddressBar.setBackgroundColor(tv.data);
+        }
     }
 
     @Override
@@ -527,7 +545,17 @@ public class MainActivity extends AppCompatActivity implements BrowserController
 
     private void updateHomeVisibility(String url) {
         boolean isHome = url == null || url.trim().isEmpty() || "about:blank".equalsIgnoreCase(url);
-        if (homeScreenLayout != null) homeScreenLayout.setVisibility(isHome ? View.VISIBLE : View.GONE);
+        if (homeScreenLayout != null) {
+            homeScreenLayout.setVisibility(isHome ? View.VISIBLE : View.GONE);
+            if (isHome) {
+                WebTab cur = controller.getTabManager().getCurrentTab();
+                boolean isPriv = cur != null && cur.isIncognito();
+                View reg = homeScreenLayout.findViewById(R.id.layout_ntp_regular);
+                View priv = homeScreenLayout.findViewById(R.id.layout_ntp_private);
+                if (reg != null) reg.setVisibility(isPriv ? View.GONE : View.VISIBLE);
+                if (priv != null) priv.setVisibility(isPriv ? View.VISIBLE : View.GONE);
+            }
+        }
         if (swipeRefresh != null) swipeRefresh.setVisibility(isHome ? View.GONE : View.VISIBLE);
         if (isHome) {
             isBarsHidden = false;
@@ -599,13 +627,30 @@ public class MainActivity extends AppCompatActivity implements BrowserController
             switchDesktop.setChecked(currentTab.isDesktopMode());
         }
 
+        View qFwd = v.findViewById(R.id.menu_quick_forward);
+        if (qFwd != null) {
+            boolean canFwd = controller.canGoForward();
+            qFwd.setEnabled(canFwd);
+            qFwd.setAlpha(canFwd ? 1f : 0.35f);
+            qFwd.setOnClickListener(view -> { sheet.dismiss(); controller.goForward(); });
+        }
+        bindClick(v, R.id.menu_quick_bookmark, () -> {
+            sheet.dismiss();
+            if (currentWeb != null && currentUrl != null && !"about:blank".equals(currentUrl)) {
+                viewModel.toggleBookmark(currentWeb.getTitle(), currentUrl);
+                Toast.makeText(this, R.string.bookmark_added, Toast.LENGTH_SHORT).show();
+            }
+        });
+        bindClick(v, R.id.menu_quick_download, () -> { sheet.dismiss(); BrowserNavigator.openDownloads(this); });
+        bindClick(v, R.id.menu_quick_refresh, () -> { sheet.dismiss(); if (currentWeb != null) currentWeb.reload(); });
+
         bindClick(v, R.id.menu_new_tab, () -> { sheet.dismiss(); controller.createAndSelectTab("about:blank", false); });
         bindClick(v, R.id.menu_new_private_tab, () -> { sheet.dismiss(); controller.createAndSelectTab("about:blank", true); });
-        bindClick(v, R.id.menu_bookmarks, () -> { sheet.dismiss(); startActivityForResult(new Intent(this, BookmarksActivity.class), REQUEST_BOOKMARKS); });
-        bindClick(v, R.id.menu_history, () -> { sheet.dismiss(); startActivityForResult(new Intent(this, HistoryActivity.class), REQUEST_HISTORY); });
-        bindClick(v, R.id.menu_downloads, () -> { sheet.dismiss(); startActivity(new Intent(this, DownloadsActivity.class)); });
+        bindClick(v, R.id.menu_bookmarks, () -> { sheet.dismiss(); BrowserNavigator.openBookmarks(this); });
+        bindClick(v, R.id.menu_history, () -> { sheet.dismiss(); BrowserNavigator.openHistory(this); });
+        bindClick(v, R.id.menu_downloads, () -> { sheet.dismiss(); BrowserNavigator.openDownloads(this); });
         bindClick(v, R.id.menu_share, () -> { sheet.dismiss(); if (currentUrl != null && !"about:blank".equals(currentUrl)) shareUrl(currentUrl); });
-        bindClick(v, R.id.menu_find_in_page, () -> { sheet.dismiss(); showFindInPageDialog(); });
+        bindClick(v, R.id.menu_find_in_page, () -> { sheet.dismiss(); showInlineFindInPage(); });
         bindClick(v, R.id.menu_add_to_home, () -> {
             sheet.dismiss();
             if (currentWeb != null && currentUrl != null && !"about:blank".equals(currentUrl)) {
@@ -621,7 +666,7 @@ public class MainActivity extends AppCompatActivity implements BrowserController
             }
         });
         bindClick(v, R.id.menu_print, () -> { sheet.dismiss(); printCurrentPage(); });
-        bindClick(v, R.id.menu_settings, () -> { sheet.dismiss(); startActivity(new Intent(this, SettingsActivity.class)); });
+        bindClick(v, R.id.menu_settings, () -> { sheet.dismiss(); BrowserNavigator.openSettings(this); });
 
         sheet.show();
     }
@@ -728,6 +773,8 @@ public class MainActivity extends AppCompatActivity implements BrowserController
 
         TabManager tabManager = controller.getTabManager();
         RecyclerView recyclerTabs = view.findViewById(R.id.recycler_tabs);
+        TextView btnFilterAll = view.findViewById(R.id.tab_filter_all);
+        TextView btnFilterPrivate = view.findViewById(R.id.tab_filter_private);
         TextView btnToggleLayout = view.findViewById(R.id.btn_toggle_tab_layout);
         TextView btnRecentlyClosed = view.findViewById(R.id.btn_recently_closed);
         ImageButton btnAdd = view.findViewById(R.id.btn_dialog_add_tab);
@@ -796,6 +843,35 @@ public class MainActivity extends AppCompatActivity implements BrowserController
             adapter.setGridMode(isGrid[0]);
             btnToggleLayout.setText(isGrid[0] ? "List" : "Grid");
         });
+
+        if (btnFilterAll != null && btnFilterPrivate != null) {
+            btnFilterAll.setOnClickListener(v -> {
+                btnFilterAll.setTextColor(ContextCompat.getColor(this, R.color.colorAccent));
+                btnFilterPrivate.setTextColor(ContextCompat.getColor(this, R.color.textSecondary));
+                for (int i = 0; i < tabManager.getTabCount(); i++) {
+                    if (!tabManager.getTabs().get(i).isIncognito()) {
+                        recyclerTabs.scrollToPosition(i);
+                        break;
+                    }
+                }
+            });
+            btnFilterPrivate.setOnClickListener(v -> {
+                btnFilterPrivate.setTextColor(ContextCompat.getColor(this, R.color.incognito_accent));
+                btnFilterAll.setTextColor(ContextCompat.getColor(this, R.color.textSecondary));
+                boolean found = false;
+                for (int i = 0; i < tabManager.getTabCount(); i++) {
+                    if (tabManager.getTabs().get(i).isIncognito()) {
+                        recyclerTabs.scrollToPosition(i);
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    controller.createAndSelectTab("about:blank", true);
+                    dialog.dismiss();
+                }
+            });
+        }
 
         btnRecentlyClosed.setOnClickListener(v -> showRecentlyClosedDialog(dialog));
         btnAdd.setOnClickListener(v -> { controller.createAndSelectTab("about:blank", false); dialog.dismiss(); });
@@ -906,16 +982,16 @@ public class MainActivity extends AppCompatActivity implements BrowserController
 
     // ==================== Find & Shields Dialogs ====================
 
-    private void showFindInPageDialog() {
-        if (isFinishing() || isDestroyed()) return;
-        View dialogView = getLayoutInflater().inflate(R.layout.dialog_find_in_page, null);
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(dialogView).create();
+    private void showInlineFindInPage() {
+        if (layoutFindInPage == null || toolbarAddressBar == null) return;
+        toolbarAddressBar.setVisibility(View.GONE);
+        layoutFindInPage.setVisibility(View.VISIBLE);
 
-        EditText editQuery = dialogView.findViewById(R.id.edit_find_query);
-        TextView txtCount = dialogView.findViewById(R.id.txt_find_count);
-        ImageButton btnPrev = dialogView.findViewById(R.id.btn_find_prev);
-        ImageButton btnNext = dialogView.findViewById(R.id.btn_find_next);
-        ImageButton btnClose = dialogView.findViewById(R.id.btn_find_close);
+        EditText editQuery = layoutFindInPage.findViewById(R.id.edit_find_query);
+        TextView txtCount = layoutFindInPage.findViewById(R.id.txt_find_count);
+        ImageButton btnPrev = layoutFindInPage.findViewById(R.id.btn_find_prev);
+        ImageButton btnNext = layoutFindInPage.findViewById(R.id.btn_find_next);
+        ImageButton btnClose = layoutFindInPage.findViewById(R.id.btn_find_close);
 
         WebView currentWeb = controller.getTabManager().getCurrentWebView();
         if (currentWeb != null) {
@@ -929,6 +1005,11 @@ public class MainActivity extends AppCompatActivity implements BrowserController
             });
         }
 
+        editQuery.setText("");
+        editQuery.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(editQuery, InputMethodManager.SHOW_IMPLICIT);
+
         editQuery.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -939,14 +1020,20 @@ public class MainActivity extends AppCompatActivity implements BrowserController
 
         btnPrev.setOnClickListener(v -> { if (currentWeb != null) currentWeb.findNext(false); });
         btnNext.setOnClickListener(v -> { if (currentWeb != null) currentWeb.findNext(true); });
-        btnClose.setOnClickListener(v -> {
-            if (currentWeb != null) {
-                currentWeb.clearMatches();
-                currentWeb.setFindListener(null);
-            }
-            dialog.dismiss();
-        });
-        dialog.show();
+        btnClose.setOnClickListener(v -> closeInlineFindInPage());
+    }
+
+    private void closeInlineFindInPage() {
+        if (layoutFindInPage == null || toolbarAddressBar == null) return;
+        WebView currentWeb = controller.getTabManager().getCurrentWebView();
+        if (currentWeb != null) {
+            currentWeb.clearMatches();
+            currentWeb.setFindListener(null);
+        }
+        layoutFindInPage.setVisibility(View.GONE);
+        toolbarAddressBar.setVisibility(View.VISIBLE);
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(layoutFindInPage.getWindowToken(), 0);
     }
 
     private void showPrivacyDashboard() {
@@ -973,6 +1060,16 @@ public class MainActivity extends AppCompatActivity implements BrowserController
         String url = currentWeb != null ? currentWeb.getUrl() : "";
         String host = WebUtils.formatUrlForDisplay(url);
         if (txtHostname != null) txtHostname.setText(host.isEmpty() ? "New Tab" : host);
+
+        SwitchMaterial swSiteShields = view.findViewById(R.id.sw_site_shields);
+        if (swSiteShields != null) {
+            swSiteShields.setEnabled(!host.isEmpty());
+            swSiteShields.setChecked(!prefManager.isSiteShieldsDisabled(host));
+            swSiteShields.setOnCheckedChangeListener((btn, isChecked) -> {
+                prefManager.setSiteShieldsDisabled(host, !isChecked);
+                if (currentWeb != null) currentWeb.reload();
+            });
+        }
 
         int siteAds = AdBlocker.getBlockedAdsCount(host);
         int siteTrackers = AdBlocker.getBlockedTrackersCount(host);
@@ -1102,6 +1199,10 @@ public class MainActivity extends AppCompatActivity implements BrowserController
 
     @Override
     public void onBackPressed() {
+        if (layoutFindInPage != null && layoutFindInPage.getVisibility() == View.VISIBLE) {
+            closeInlineFindInPage();
+            return;
+        }
         if (layoutOmniboxDropdown != null && layoutOmniboxDropdown.getVisibility() == View.VISIBLE) {
             hideOmniboxDropdown();
             return;

@@ -25,6 +25,8 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 
 import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import com.naveen.browser.security.DnsOverHttpsResolver;
 import com.naveen.browser.ui.autofill.AutofillActivity;
 import com.naveen.browser.ui.devtools.FlagsActivity;
@@ -102,6 +104,10 @@ public class SettingsActivity extends AppCompatActivity {
         protected abstract void buildItems();
 
         protected void addSectionHeader(String title) {
+            if (listContainer.getChildCount() > 0) {
+                View div = LayoutInflater.from(requireContext()).inflate(R.layout.item_setting_divider, listContainer, false);
+                listContainer.addView(div);
+            }
             View v = LayoutInflater.from(requireContext()).inflate(R.layout.item_setting_section, listContainer, false);
             TextView tv = v.findViewById(R.id.txt_section_header);
             tv.setText(title);
@@ -261,18 +267,22 @@ public class SettingsActivity extends AppCompatActivity {
         }
 
         private void showHomepageEditor() {
-            EditText input = new EditText(requireContext());
+            TextInputLayout til = new TextInputLayout(requireContext(), null, com.google.android.material.R.attr.textInputOutlinedStyle);
+            til.setHint("Homepage URL");
+            TextInputEditText input = new TextInputEditText(til.getContext());
             input.setSingleLine(true);
             input.setText(pref.getHomepage());
+            til.addView(input);
+
             LinearLayout box = new LinearLayout(requireContext());
-            box.setPadding(dp(20), dp(12), dp(20), dp(4));
-            box.addView(input, new LinearLayout.LayoutParams(
+            box.setPadding(dp(20), dp(14), dp(20), dp(4));
+            box.addView(til, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             new AlertDialog.Builder(requireContext())
-                    .setTitle("Homepage URL")
+                    .setTitle("Homepage")
                     .setView(box)
                     .setPositiveButton("Save", (d, w) -> {
-                        String url = input.getText().toString().trim();
+                        String url = input.getText() != null ? input.getText().toString().trim() : "";
                         pref.setHomepage(url.isEmpty() ? PreferenceManager.DEFAULT_HOMEPAGE : url);
                         refresh();
                     })
@@ -327,23 +337,31 @@ public class SettingsActivity extends AppCompatActivity {
         private void showCustomEngineDialog() {
             LinearLayout layout = new LinearLayout(requireContext());
             layout.setOrientation(LinearLayout.VERTICAL);
-            layout.setPadding(dp(20), dp(10), dp(20), dp(4));
-            EditText eName = new EditText(requireContext());
-            eName.setHint("Engine Name");
+            layout.setPadding(dp(20), dp(14), dp(20), dp(4));
+
+            TextInputLayout tilName = new TextInputLayout(requireContext(), null, com.google.android.material.R.attr.textInputOutlinedStyle);
+            tilName.setHint("Engine Name");
+            TextInputEditText eName = new TextInputEditText(tilName.getContext());
             eName.setText(pref.getCustomSearchName());
-            layout.addView(eName);
-            EditText eUrl = new EditText(requireContext());
-            eUrl.setHint("URL with %s (e.g. https://search.brave.com/search?q=%s)");
+            tilName.addView(eName);
+            layout.addView(tilName);
+
+            TextInputLayout tilUrl = new TextInputLayout(requireContext(), null, com.google.android.material.R.attr.textInputOutlinedStyle);
+            tilUrl.setHint("Search URL (use %s for query)");
+            tilUrl.setPadding(0, dp(10), 0, 0);
+            TextInputEditText eUrl = new TextInputEditText(tilUrl.getContext());
             eUrl.setText(pref.getCustomSearchUrl());
-            layout.addView(eUrl);
+            tilUrl.addView(eUrl);
+            layout.addView(tilUrl);
 
             new AlertDialog.Builder(requireContext())
                     .setTitle("Custom Search Engine")
                     .setView(layout)
                     .setPositiveButton("Save", (d, w) -> {
-                        String u = eUrl.getText().toString().trim();
+                        String u = eUrl.getText() != null ? eUrl.getText().toString().trim() : "";
+                        String n = eName.getText() != null ? eName.getText().toString().trim() : "";
                         if (u.contains("%s")) {
-                            pref.setCustomSearchName(eName.getText().toString().trim());
+                            pref.setCustomSearchName(n);
                             pref.setCustomSearchUrl(u);
                             pref.setSearchEngineIndex(7);
                             getParentFragmentManager().popBackStack();

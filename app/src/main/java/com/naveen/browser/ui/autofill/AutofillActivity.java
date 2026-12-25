@@ -1,11 +1,13 @@
 package com.naveen.browser.ui.autofill;
 
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -16,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.naveen.browser.R;
 import com.naveen.browser.data.repository.AutofillRepository;
 import com.naveen.browser.di.AppExecutors;
 import com.naveen.browser.model.AutofillProfile;
@@ -25,45 +28,46 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Encrypted Autofill Manager for Emails, Phone numbers, Addresses, and Payment Cards.
+ * Encrypted Autofill Manager using unified subpage toolbar and BrowserSettingRow items.
  */
 public class AutofillActivity extends AppCompatActivity {
 
     private AutofillRepository repository;
     private final List<AutofillProfile> items = new ArrayList<>();
     private ProfileAdapter adapter;
+    private View emptyView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_list_screen);
+
         repository = new AutofillRepository(this);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        ImageButton btnBack = findViewById(R.id.btn_toolbar_back);
+        TextView txtTitle = findViewById(R.id.txt_toolbar_title);
+        ImageButton btnAction = findViewById(R.id.btn_toolbar_action);
+        RecyclerView rv = findViewById(R.id.recycler_list);
+        emptyView = findViewById(R.id.view_empty);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setPadding(pad, pad, pad, pad);
-        TextView title = new TextView(this);
-        title.setText("Autofill Profiles");
-        title.setTextSize(20);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        header.addView(title);
+        if (txtTitle != null) txtTitle.setText("Autofill Profiles");
+        if (btnBack != null) btnBack.setOnClickListener(v -> finish());
+        if (btnAction != null) {
+            btnAction.setVisibility(View.VISIBLE);
+            btnAction.setImageResource(R.drawable.ic_add);
+            btnAction.setContentDescription("Add Profile");
+            btnAction.setOnClickListener(v -> showAddDialog());
+        }
+        if (emptyView != null) {
+            TextView t = emptyView.findViewById(R.id.txt_empty_title);
+            TextView s = emptyView.findViewById(R.id.txt_empty_subtitle);
+            if (t != null) t.setText("No autofill profiles");
+            if (s != null) s.setText("Tap + to add contact, address, or card details.");
+        }
 
-        Button btnAdd = new Button(this);
-        btnAdd.setText("+ Add Profile");
-        btnAdd.setOnClickListener(v -> showAddDialog());
-        header.addView(btnAdd);
-        root.addView(header);
-
-        RecyclerView rv = new RecyclerView(this);
         rv.setLayoutManager(new LinearLayoutManager(this));
         adapter = new ProfileAdapter();
         rv.setAdapter(adapter);
-        root.addView(rv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        setContentView(root);
         loadProfiles();
     }
 
@@ -74,6 +78,7 @@ public class AutofillActivity extends AppCompatActivity {
                 items.clear();
                 items.addAll(list);
                 adapter.notifyDataSetChanged();
+                if (emptyView != null) emptyView.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
             });
         });
     }
@@ -126,26 +131,22 @@ public class AutofillActivity extends AppCompatActivity {
         @NonNull
         @Override
         public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            LinearLayout row = new LinearLayout(parent.getContext());
-            row.setOrientation(LinearLayout.VERTICAL);
-            int p = (int) (14 * parent.getResources().getDisplayMetrics().density);
-            row.setPadding(p, p, p, p);
-            TextView tv1 = new TextView(parent.getContext()); tv1.setTextSize(15);
-            TextView tv2 = new TextView(parent.getContext()); tv2.setTextSize(13);
-            row.addView(tv1); row.addView(tv2);
-            return new VH(row, tv1, tv2);
+            View row = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_setting_row, parent, false);
+            return new VH(row);
         }
 
         @Override
         public void onBindViewHolder(@NonNull VH holder, int position) {
             AutofillProfile p = items.get(position);
-            holder.t1.setText("[" + p.getType().toUpperCase() + "] " + p.getFullName());
+            holder.icon.setImageResource(R.drawable.ic_settings);
+            holder.title.setText(p.getFullName().isEmpty() ? p.getType() : p.getFullName());
             String detail = !p.getEmail().isEmpty() ? p.getEmail() + " " + p.getPhone() : p.getAddressLine();
             if (!p.getCardNumber().isEmpty()) {
                 String num = p.getCardNumber();
                 detail = "Card ending •••• " + (num.length() >= 4 ? num.substring(num.length() - 4) : num);
             }
-            holder.t2.setText(detail.trim());
+            holder.sub.setVisibility(View.VISIBLE);
+            holder.sub.setText(detail.trim());
             holder.itemView.setOnLongClickListener(v -> {
                 new AlertDialog.Builder(AutofillActivity.this)
                         .setTitle("Delete Profile?")
@@ -163,8 +164,14 @@ public class AutofillActivity extends AppCompatActivity {
         public int getItemCount() { return items.size(); }
 
         class VH extends RecyclerView.ViewHolder {
-            final TextView t1, t2;
-            VH(View v, TextView t1, TextView t2) { super(v); this.t1 = t1; this.t2 = t2; }
+            final ImageView icon;
+            final TextView title, sub;
+            VH(View v) {
+                super(v);
+                icon = v.findViewById(R.id.img_setting_icon);
+                title = v.findViewById(R.id.txt_setting_title);
+                sub = v.findViewById(R.id.txt_setting_subtitle);
+            }
         }
     }
 }

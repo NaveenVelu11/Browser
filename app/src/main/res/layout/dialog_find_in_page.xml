@@ -1,60 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/inline_find_bar"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="@color/surfaceDark"
+    android:layout_height="56dp"
+    android:background="?attr/colorSurfaceBackground"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="8dp">
+    android:paddingStart="@dimen/spacing_sm"
+    android:paddingEnd="@dimen/spacing_xs">
 
     <EditText
         android:id="@+id/edit_find_query"
+        style="@style/TextAppearance.DeerOne.Toolbar"
         android:layout_width="0dp"
         android:layout_height="40dp"
         android:layout_weight="1"
-        android:background="@drawable/search_bar_bg"
+        android:background="@drawable/shape_address_bar_bg"
         android:hint="Find in page"
         android:imeOptions="actionSearch"
         android:inputType="text"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:textColor="@color/textPrimary"
-        android:textColorHint="@color/textHint"
-        android:textSize="14sp" />
+        android:maxLines="1"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:textColorHint="?attr/colorTextSecondary" />
 
     <TextView
         android:id="@+id/txt_find_count"
+        style="@style/TextAppearance.DeerOne.Caption"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="4dp"
         android:text="0/0"
-        android:textColor="@color/textSecondary"
-        android:textSize="12sp"
         android:visibility="gone" />
 
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/btn_find_prev"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="@dimen/touch_target_min"
+        android:layout_height="@dimen/touch_target_min"
         android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Previous match"
+        android:rotation="90"
         app:srcCompat="@drawable/ic_back"
-        android:contentDescription="@string/back" />
+        app:tint="?attr/colorTextPrimary" />
 
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/btn_find_next"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="@dimen/touch_target_min"
+        android:layout_height="@dimen/touch_target_min"
         android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Next match"
+        android:rotation="90"
         app:srcCompat="@drawable/ic_forward"
-        android:contentDescription="@string/forward" />
+        app:tint="?attr/colorTextPrimary" />
 
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/btn_find_close"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="@dimen/touch_target_min"
+        android:layout_height="@dimen/touch_target_min"
         android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Close Find"
         app:srcCompat="@drawable/ic_close"
-        android:contentDescription="@string/close_tab" />
+        app:tint="?attr/colorTextPrimary" />
 </LinearLayout>

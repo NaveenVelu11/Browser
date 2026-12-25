@@ -3,33 +3,64 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurfaceBackground"
+    android:background="@drawable/shape_bottom_sheet_bg"
     android:orientation="vertical">
+
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:alpha="0.35"
+        android:background="?attr/colorDivider" />
 
     <!-- Header Toolbar -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:background="?attr/colorCardBackground"
-        android:elevation="4dp"
+        android:layout_height="52dp"
         android:gravity="center_vertical"
         android:paddingStart="16dp"
         android:paddingEnd="8dp">
 
-        <TextView
-            android:id="@+id/txt_tab_switcher_title"
+        <!-- Normal / Private Segmented Filter -->
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="36dp"
             android:layout_weight="1"
-            android:text="Tabs"
-            android:textColor="?attr/colorTextPrimary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tab_filter_all"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_home_search"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Tabs"
+                android:textColor="?attr/colorAccentiOS"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tab_filter_private"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Private"
+                android:textColor="?attr/colorTextSecondary"
+                android:textSize="13sp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/btn_recently_closed"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="@dimen/touch_target_min"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:gravity="center"
             android:paddingStart="10dp"
@@ -42,7 +73,7 @@
         <TextView
             android:id="@+id/btn_toggle_tab_layout"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="@dimen/touch_target_min"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:gravity="center"
             android:paddingStart="10dp"
@@ -53,8 +84,8 @@
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/btn_dialog_add_tab"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/new_tab"
             app:srcCompat="@drawable/ic_add"
@@ -62,13 +93,18 @@
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/btn_dialog_close_tabs"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/close_tab"
             app:srcCompat="@drawable/ic_close"
             app:tint="?attr/colorTextPrimary" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:background="?attr/colorDivider" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recycler_tabs"
@@ -81,7 +117,7 @@
     <!-- Bottom Actions Bar -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="54dp"
+        android:layout_height="56dp"
         android:background="?attr/colorCardBackground"
         android:elevation="4dp"
         android:gravity="center_vertical"
@@ -92,9 +128,11 @@
         <TextView
             android:id="@+id/btn_close_all_tabs"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="@dimen/touch_target_min"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp"
+            android:gravity="center"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:text="Close All"
             android:textColor="@color/colorError"
             android:textSize="14sp"
@@ -108,18 +146,18 @@
         <LinearLayout
             android:id="@+id/btn_new_incognito_tab"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="40dp"
             android:background="@drawable/bg_home_search"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp">
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
-                android:contentDescription="Incognito"
+                android:contentDescription="Private Tab"
                 app:srcCompat="@drawable/ic_incognito"
                 app:tint="@color/incognito_accent" />
 
@@ -127,7 +165,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="Incognito"
+                android:text="New Private Tab"
                 android:textColor="@color/incognito_accent"
                 android:textSize="13sp"
                 android:textStyle="bold" />

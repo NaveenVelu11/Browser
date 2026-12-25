@@ -69,7 +69,7 @@ public class CrashReportActivity extends AppCompatActivity {
 
         btnRestart.setOnClickListener(v -> {
             CrashHandler.clearLastCrashReport(this);
-            Intent restartIntent = new Intent(CrashReportActivity.this, SplashActivity.class);
+            Intent restartIntent = new Intent(CrashReportActivity.this, MainActivity.class);
             restartIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             startActivity(restartIntent);
             finish();
@@ -80,7 +80,7 @@ public class CrashReportActivity extends AppCompatActivity {
     public void onBackPressed() {
         // Prevent back press from trapping user in crash state; restart app instead
         CrashHandler.clearLastCrashReport(this);
-        Intent restartIntent = new Intent(CrashReportActivity.this, SplashActivity.class);
+        Intent restartIntent = new Intent(CrashReportActivity.this, MainActivity.class);
         restartIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(restartIntent);
         finish();

@@ -47,8 +47,10 @@ public class BookmarksActivity extends AppCompatActivity implements BookmarksAda
     private BookmarksViewModel viewModel;
     private BookmarksAdapter adapter;
     private View emptyStateView;
+    private TextView txtToolbarTitle;
     private long currentParentId = 0;
     private final Stack<Long> folderStack = new Stack<>();
+    private final Stack<String> folderTitleStack = new Stack<>();
     private String currentOrderBy = "timestamp DESC";
     private String currentQuery = "";
 
@@ -71,6 +73,7 @@ public class BookmarksActivity extends AppCompatActivity implements BookmarksAda
         viewModel = new ViewModelProvider(this).get(BookmarksViewModel.class);
 
         ImageButton btnBack = findViewById(R.id.btn_back_bookmarks);
+        txtToolbarTitle = findViewById(R.id.txt_bookmarks_title);
         EditText editSearch = findViewById(R.id.edit_search_bookmarks);
         RecyclerView recyclerView = findViewById(R.id.recycler_bookmarks);
         emptyStateView = findViewById(R.id.txt_empty_bookmarks);
@@ -85,6 +88,8 @@ public class BookmarksActivity extends AppCompatActivity implements BookmarksAda
         btnBack.setOnClickListener(v -> {
             if (!folderStack.isEmpty()) {
                 currentParentId = folderStack.pop();
+                if (!folderTitleStack.isEmpty()) folderTitleStack.pop();
+                updateFolderTitle();
                 loadBookmarks();
             } else {
                 finish();
@@ -188,7 +193,9 @@ public class BookmarksActivity extends AppCompatActivity implements BookmarksAda
     public void onBookmarkClick(BookmarkItem item) {
         if (item.isFolder()) {
             folderStack.push(currentParentId);
+            folderTitleStack.push(item.getTitle());
             currentParentId = item.getId();
+            updateFolderTitle();
             loadBookmarks();
             return;
         }
@@ -300,10 +307,19 @@ public class BookmarksActivity extends AppCompatActivity implements BookmarksAda
         });
     }
 
+    private void updateFolderTitle() {
+        if (txtToolbarTitle != null) {
+            if (folderTitleStack.isEmpty()) txtToolbarTitle.setText(R.string.bookmarks);
+            else txtToolbarTitle.setText(folderTitleStack.peek());
+        }
+    }
+
     @Override
     public void onBackPressed() {
         if (!folderStack.isEmpty()) {
             currentParentId = folderStack.pop();
+            if (!folderTitleStack.isEmpty()) folderTitleStack.pop();
+            updateFolderTitle();
             loadBookmarks();
         } else {
             super.onBackPressed();
