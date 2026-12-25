@@ -6,4 +6,6 @@
     <attr name="colorTextSecondary" format="color" />
     <attr name="colorAccentiOS" format="color" />
     <attr name="colorDivider" format="color" />
+    <attr name="colorPrivateSurface" format="color" />
+    <attr name="colorPrivateCard" format="color" />
 </resources>

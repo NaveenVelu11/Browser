@@ -10,6 +10,8 @@
         <item name="colorTextSecondary">@color/ios_text_secondary_light</item>
         <item name="colorAccentiOS">@color/ios_accent_light</item>
         <item name="colorDivider">@color/ios_divider_light</item>
+        <item name="colorPrivateSurface">@color/incognitoBackground</item>
+        <item name="colorPrivateCard">@color/incognitoSurface</item>
         <item name="android:windowBackground">@color/ios_surface_light</item>
         <item name="android:textColorPrimary">@color/ios_text_primary_light</item>
         <item name="android:windowAnimationStyle">@style/ActivityTransition</item>
@@ -25,9 +27,49 @@
         <item name="colorTextSecondary">#B0BEC5</item>
         <item name="colorAccentiOS">@color/incognito_accent</item>
         <item name="colorDivider">#37474F</item>
+        <item name="colorPrivateSurface">@color/incognitoBackground</item>
+        <item name="colorPrivateCard">@color/incognitoSurface</item>
         <item name="android:windowBackground">@color/incognitoBackground</item>
         <item name="android:textColorPrimary">@color/incognitoText</item>
         <item name="android:windowAnimationStyle">@style/ActivityTransition</item>
+    </style>
+
+    <!-- === Typography System === -->
+    <style name="TextAppearance.DeerOne.Headline" parent="TextAppearance.MaterialComponents.Headline6">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorTextPrimary</item>
+    </style>
+
+    <style name="TextAppearance.DeerOne.Title" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorTextPrimary</item>
+    </style>
+
+    <style name="TextAppearance.DeerOne.Body" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">?attr/colorTextPrimary</item>
+    </style>
+
+    <style name="TextAppearance.DeerOne.Caption" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">?attr/colorTextSecondary</item>
+    </style>
+
+    <style name="TextAppearance.DeerOne.Toolbar" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">?attr/colorTextPrimary</item>
+    </style>
+
+    <style name="TextAppearance.DeerOne.SettingTitle" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">?attr/colorTextPrimary</item>
+    </style>
+
+    <style name="TextAppearance.DeerOne.SettingSubtitle" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">?attr/colorTextSecondary</item>
     </style>
 
     <style name="ActivityTransition">
@@ -55,13 +97,28 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">horizontal</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:minHeight">54dp</item>
-        <item name="android:paddingStart">16dp</item>
-        <item name="android:paddingEnd">16dp</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
     </style>
 
     <style name="TextTitle">
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">?attr/colorTextPrimary</item>
+    </style>
+
+    <style name="BraveMenuItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:drawablePadding">16dp</item>
+        <item name="android:textColor">?attr/colorTextPrimary</item>
+        <item name="android:textSize">15sp</item>
+        <item name="drawableTint">?attr/colorTextSecondary</item>
     </style>
 </resources>

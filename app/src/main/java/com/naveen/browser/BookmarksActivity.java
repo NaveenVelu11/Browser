@@ -16,6 +16,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -23,6 +24,7 @@ import com.naveen.browser.adapter.BookmarksAdapter;
 import com.naveen.browser.db.DatabaseHelper;
 import com.naveen.browser.di.AppExecutors;
 import com.naveen.browser.model.BookmarkItem;
+import com.naveen.browser.ui.bookmarks.BookmarksViewModel;
 import com.naveen.browser.utils.WebUtils;
 
 import java.io.BufferedReader;
@@ -42,8 +44,9 @@ import java.util.regex.Pattern;
 public class BookmarksActivity extends AppCompatActivity implements BookmarksAdapter.OnBookmarkClickListener {
 
     private DatabaseHelper dbHelper;
+    private BookmarksViewModel viewModel;
     private BookmarksAdapter adapter;
-    private TextView txtEmpty;
+    private View emptyStateView;
     private long currentParentId = 0;
     private final Stack<Long> folderStack = new Stack<>();
     private String currentOrderBy = "timestamp DESC";
@@ -65,11 +68,18 @@ public class BookmarksActivity extends AppCompatActivity implements BookmarksAda
         setContentView(R.layout.activity_bookmarks);
 
         dbHelper = DatabaseHelper.getInstance(this);
+        viewModel = new ViewModelProvider(this).get(BookmarksViewModel.class);
 
         ImageButton btnBack = findViewById(R.id.btn_back_bookmarks);
         EditText editSearch = findViewById(R.id.edit_search_bookmarks);
         RecyclerView recyclerView = findViewById(R.id.recycler_bookmarks);
-        txtEmpty = findViewById(R.id.txt_empty_bookmarks);
+        emptyStateView = findViewById(R.id.txt_empty_bookmarks);
+        if (emptyStateView != null) {
+            TextView title = emptyStateView.findViewById(R.id.txt_empty_title);
+            TextView sub = emptyStateView.findViewById(R.id.txt_empty_subtitle);
+            if (title != null) title.setText("No Bookmarks");
+            if (sub != null) sub.setText(R.string.no_bookmarks);
+        }
         ImageButton btnOpenAll = findViewById(R.id.btn_open_all_bookmarks);
 
         btnBack.setOnClickListener(v -> {
@@ -87,6 +97,12 @@ public class BookmarksActivity extends AppCompatActivity implements BookmarksAda
         adapter = new BookmarksAdapter(null, this);
         recyclerView.setAdapter(adapter);
 
+        viewModel.getBookmarks().observe(this, list -> {
+            adapter.updateData(list);
+            if (emptyStateView != null) {
+                emptyStateView.setVisibility(list == null || list.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+        });
         loadBookmarks();
 
         editSearch.addTextChangedListener(new TextWatcher() {
@@ -165,13 +181,7 @@ public class BookmarksActivity extends AppCompatActivity implements BookmarksAda
     }
 
     private void loadBookmarks() {
-        AppExecutors.getInstance().diskIO().execute(() -> {
-            List<BookmarkItem> list = dbHelper.getBookmarksInFolder(currentParentId, currentQuery, currentOrderBy);
-            AppExecutors.getInstance().mainThread().execute(() -> {
-                adapter.updateData(list);
-                txtEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-            });
-        });
+        viewModel.load(currentParentId, currentQuery, currentOrderBy);
     }
 
     @Override

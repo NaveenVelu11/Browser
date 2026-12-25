@@ -2,7 +2,6 @@ package com.naveen.browser;
 
 import android.Manifest;
 import android.animation.ObjectAnimator;
-import android.annotation.SuppressLint;
 import android.app.PictureInPictureParams;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -10,33 +9,28 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
 import android.net.Uri;
 import android.net.http.SslCertificate;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Message;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.speech.RecognizerIntent;
 import android.text.Editable;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Rational;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.webkit.CookieManager;
-import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -67,100 +61,77 @@ import com.google.android.material.snackbar.Snackbar;
 import com.naveen.browser.adapter.OmniboxSuggestionsAdapter;
 import com.naveen.browser.adapter.ShortcutsAdapter;
 import com.naveen.browser.adapter.TabsAdapter;
+import com.naveen.browser.browser.BrowserController;
 import com.naveen.browser.browser.BrowserWebChromeClient;
-import com.naveen.browser.browser.BrowserWebViewClient;
-import com.naveen.browser.browser.DownloadController;
 import com.naveen.browser.browser.OmniboxSuggestionProvider;
-import com.naveen.browser.browser.ReaderModeEngine;
 import com.naveen.browser.browser.TabManager;
-import com.naveen.browser.browser.WebViewFactory;
-import com.naveen.browser.data.repository.PasswordRepository;
 import com.naveen.browser.db.DatabaseHelper;
 import com.naveen.browser.di.AppExecutors;
 import com.naveen.browser.dialog.BottomSheetContextMenuDialog;
-import com.naveen.browser.model.SavedCredential;
 import com.naveen.browser.model.ShortcutItem;
 import com.naveen.browser.model.WebTab;
-import com.naveen.browser.ui.autofill.AutofillActivity;
-import com.naveen.browser.ui.devtools.FlagsActivity;
-import com.naveen.browser.ui.devtools.QrScannerActivity;
-import com.naveen.browser.ui.devtools.QrTools;
-import com.naveen.browser.ui.devtools.ViewSourceActivity;
 import com.naveen.browser.ui.main.BrowserViewModel;
-import com.naveen.browser.ui.passwords.PasswordManagerActivity;
-import com.naveen.browser.ui.readinglist.ReadingListActivity;
 import com.naveen.browser.utils.AdBlocker;
-import com.naveen.browser.utils.MediaSnifferEngine;
-import com.naveen.browser.utils.NestedWebView;
 import com.naveen.browser.utils.PreferenceManager;
-import com.naveen.browser.utils.SitePermissionManager;
-import com.naveen.browser.utils.WebEdgeGestureListener;
 import com.naveen.browser.utils.WebUtils;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
 
 /**
- * Primary browser coordinator Activity.
- * Delegates tab management, WebView configuration, downloads, omnibox suggestions,
- * and persistence to dedicated MVVM/Clean Architecture components.
+ * Primary Browser UI Activity.
+ * Pure UI coordinator delegating all browser engine, tab, download, and navigation
+ * logic to {@link BrowserController} and {@link BrowserViewModel}.
  */
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements BrowserController.UiCallbacks {
 
     private static final int REQUEST_PERMISSIONS = 101;
     private static final int REQUEST_FILE_CHOOSER = 102;
     private static final int REQUEST_BOOKMARKS = 103;
     private static final int REQUEST_HISTORY = 104;
     private static final int REQUEST_VOICE_SEARCH = 110;
-    private static final int REQUEST_QR_SCAN = 111;
-    private static final int REQUEST_READING_LIST = 112;
 
     private BrowserViewModel viewModel;
     private PreferenceManager prefManager;
-    private DatabaseHelper dbHelper;
-    private SitePermissionManager sitePermissionManager;
-    private TabManager tabManager;
-    private DownloadController downloadController;
-    private OmniboxSuggestionProvider suggestionProvider;
-    private final MediaSnifferEngine mediaSnifferEngine = new MediaSnifferEngine();
+    private BrowserController controller;
 
-    // Views
+    // Toolbar & Content Views
     private FrameLayout webViewContainer;
     private FrameLayout customViewContainer;
     private SwipeRefreshLayout swipeRefresh;
     private ProgressBar progressBar;
     private EditText editUrl;
+    private ImageButton btnBack;
+    private ImageButton btnForward;
     private ImageView btnClearUrl;
     private ImageView btnSslLock;
     private ImageView btnRefresh;
-    private ImageView btnReaderIndicator;
     private TextView txtTabCount;
     private View homeScreenLayout;
     private View topBarContainer;
     private View centerContainer;
     private View layoutTabCrashed;
+
+    // Omnibox Dropdown
     private View layoutOmniboxDropdown;
     private TextView btnOmniboxPasteGo;
     private TextView btnOmniboxCopyUrl;
-    private RecyclerView recyclerOmniboxSuggestions;
     private OmniboxSuggestionsAdapter suggestionsAdapter;
 
-    private RecyclerView recyclerCustomShortcuts;
-    private View layoutHomeEmptyState;
+    // Home Screen
     private ShortcutsAdapter shortcutsAdapter;
+    private View layoutHomeEmptyState;
     private final List<ShortcutItem> shortcutsList = new ArrayList<>();
 
+    // Transient Activity State
     private ValueCallback<Uri[]> filePathCallback;
     private Uri cameraPhotoUri;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private View customView;
     private ObjectAnimator progressAnimator;
-    private boolean isPageLoading = false;
     private boolean isBarsHidden = false;
     private long backPressedTime = 0;
 
@@ -171,45 +142,23 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefManager = new PreferenceManager(this);
-        dbHelper = DatabaseHelper.getInstance(this);
-        sitePermissionManager = new SitePermissionManager(this);
-        downloadController = new DownloadController(this, prefManager);
-        suggestionProvider = new OmniboxSuggestionProvider(this);
         viewModel = new ViewModelProvider(this).get(BrowserViewModel.class);
+        controller = new BrowserController(this, prefManager, this);
 
         setContentView(R.layout.activity_main);
         initViews();
-        initTabManager();
         observeViewModel();
         applyToolbarPosition();
         requestPermissionsIfNecessary();
 
-        handleStartupNavigation(getIntent());
+        controller.handleStartup(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
-            createAndSelectTab(intent.getData().toString(), false);
-        }
-    }
-
-    private void handleStartupNavigation(Intent intent) {
-        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
-            createAndSelectTab(intent.getData().toString(), false);
-            return;
-        }
-
-        int startupMode = prefManager.getStartupMode();
-        if (startupMode == 0 && prefManager.isSessionRestoreEnabled() && tabManager.restoreSessionFromDisk()) {
-            attachCurrentTabWebView();
-            return;
-        }
-
-        String startUrl = startupMode == 2 ? prefManager.getHomepage() : "about:blank";
-        createAndSelectTab(startUrl, false);
+        controller.handleNewIntent(intent);
     }
 
     private void initViews() {
@@ -218,10 +167,11 @@ public class MainActivity extends AppCompatActivity {
         swipeRefresh = findViewById(R.id.swipe_refresh);
         progressBar = findViewById(R.id.progress_bar);
         editUrl = findViewById(R.id.edit_url);
+        btnBack = findViewById(R.id.btn_back);
+        btnForward = findViewById(R.id.btn_forward);
         btnClearUrl = findViewById(R.id.btn_clear_url);
         btnSslLock = findViewById(R.id.btn_ssl_lock);
         btnRefresh = findViewById(R.id.btn_refresh);
-        btnReaderIndicator = findViewById(R.id.btn_reader_indicator);
         txtTabCount = findViewById(R.id.txt_tab_count);
         homeScreenLayout = findViewById(R.id.home_screen_layout);
         topBarContainer = findViewById(R.id.top_bar_container);
@@ -230,74 +180,55 @@ public class MainActivity extends AppCompatActivity {
         layoutOmniboxDropdown = findViewById(R.id.layout_omnibox_dropdown);
         btnOmniboxPasteGo = findViewById(R.id.btn_omnibox_paste_go);
         btnOmniboxCopyUrl = findViewById(R.id.btn_omnibox_copy_url);
-        recyclerOmniboxSuggestions = findViewById(R.id.recycler_omnibox_suggestions);
 
         if (swipeRefresh != null) {
             swipeRefresh.setEnabled(prefManager.isPullToRefresh());
             swipeRefresh.setColorSchemeResources(R.color.colorAccent);
+            // Prevent accidental pull-to-refresh while scrolling up inside a webpage
+            swipeRefresh.setOnChildScrollUpCallback((parent, child) -> controller.canWebViewScrollUp());
             swipeRefresh.setOnRefreshListener(() -> {
-                WebView web = tabManager.getCurrentWebView();
+                WebView web = controller.getTabManager().getCurrentWebView();
                 if (web != null) web.reload();
                 else swipeRefresh.setRefreshing(false);
             });
         }
 
-        View btnReloadCrashed = findViewById(R.id.btn_reload_crashed_tab);
-        if (btnReloadCrashed != null) {
-            btnReloadCrashed.setOnClickListener(v -> reloadCrashedTab());
-        }
-
+        if (btnBack != null) btnBack.setOnClickListener(v -> controller.goBack());
+        if (btnForward != null) btnForward.setOnClickListener(v -> controller.goForward());
+        if (btnRefresh != null) btnRefresh.setOnClickListener(v -> controller.reloadOrStop());
         if (btnSslLock != null) btnSslLock.setOnClickListener(v -> showPrivacyDashboard());
-        if (btnReaderIndicator != null) btnReaderIndicator.setOnClickListener(v -> showReaderModeDialog());
 
-        View btnHome = findViewById(R.id.btn_home);
-        if (btnHome != null) {
-            btnHome.setOnClickListener(v -> loadUrl(prefManager.getHomepage()));
-        }
+        View btnReloadCrashed = findViewById(R.id.btn_reload_crashed_tab);
+        if (btnReloadCrashed != null) btnReloadCrashed.setOnClickListener(v -> controller.reloadCrashedCurrentTab());
 
-        if (btnRefresh != null) {
-            btnRefresh.setOnClickListener(v -> {
-                WebView web = tabManager.getCurrentWebView();
-                if (web == null) return;
-                if (isPageLoading) web.stopLoading();
-                else web.reload();
-            });
-        }
-
-        FrameLayout btnTabsLayout = findViewById(R.id.btn_tabs_layout);
-        if (btnTabsLayout != null) btnTabsLayout.setOnClickListener(v -> showTabsManagerDialog());
+        View btnTabs = findViewById(R.id.btn_tabs_layout);
+        if (btnTabs != null) btnTabs.setOnClickListener(v -> showTabsManagerDialog());
 
         View btnOverflow = findViewById(R.id.btn_overflow);
-        if (btnOverflow != null) btnOverflow.setOnClickListener(v -> showOverflowMenu());
-
-        View restoreHandle = findViewById(R.id.fullscreen_restore_handle);
-        if (restoreHandle != null) {
-            restoreHandle.setOnClickListener(v -> showTopHeaderBar());
-        }
+        if (btnOverflow != null) btnOverflow.setOnClickListener(v -> showBraveMenu());
 
         setupOmnibox();
-        setupHomeScreenContent();
+        setupHomeScreen();
     }
 
     private void setupOmnibox() {
-        if (recyclerOmniboxSuggestions != null) {
-            recyclerOmniboxSuggestions.setLayoutManager(new LinearLayoutManager(this));
+        RecyclerView rvSuggestions = findViewById(R.id.recycler_omnibox_suggestions);
+        if (rvSuggestions != null) {
+            rvSuggestions.setLayoutManager(new LinearLayoutManager(this));
             suggestionsAdapter = new OmniboxSuggestionsAdapter(new OmniboxSuggestionsAdapter.OnSuggestionClickListener() {
-                @Override
-                public void onSuggestionClick(OmniboxSuggestionProvider.Suggestion suggestion) {
+                @Override public void onSuggestionClick(OmniboxSuggestionProvider.Suggestion s) {
                     hideOmniboxDropdown();
-                    loadUrl(suggestion.url);
+                    controller.loadUrlOrSearch(s.url);
                 }
 
-                @Override
-                public void onSuggestionFill(OmniboxSuggestionProvider.Suggestion suggestion) {
+                @Override public void onSuggestionFill(OmniboxSuggestionProvider.Suggestion s) {
                     if (editUrl != null) {
-                        editUrl.setText(suggestion.url);
+                        editUrl.setText(s.url);
                         editUrl.setSelection(editUrl.getText().length());
                     }
                 }
             });
-            recyclerOmniboxSuggestions.setAdapter(suggestionsAdapter);
+            rvSuggestions.setAdapter(suggestionsAdapter);
         }
 
         if (btnOmniboxPasteGo != null) {
@@ -305,27 +236,19 @@ public class MainActivity extends AppCompatActivity {
                 String clip = getClipboardText();
                 if (clip != null && !clip.isEmpty()) {
                     hideOmniboxDropdown();
-                    loadUrl(clip);
+                    controller.loadUrlOrSearch(clip);
                 }
             });
         }
 
         if (btnOmniboxCopyUrl != null) {
             btnOmniboxCopyUrl.setOnClickListener(v -> {
-                WebView web = tabManager.getCurrentWebView();
+                WebView web = controller.getTabManager().getCurrentWebView();
                 if (web != null && web.getUrl() != null) {
                     copyToClipboard("URL", web.getUrl());
                     Toast.makeText(this, R.string.url_copied, Toast.LENGTH_SHORT).show();
                 }
                 hideOmniboxDropdown();
-            });
-        }
-
-        View btnQr = findViewById(R.id.btn_omnibox_qr);
-        if (btnQr != null) {
-            btnQr.setOnClickListener(v -> {
-                hideOmniboxDropdown();
-                startActivityForResult(new Intent(this, QrScannerActivity.class), REQUEST_QR_SCAN);
             });
         }
 
@@ -335,7 +258,7 @@ public class MainActivity extends AppCompatActivity {
                         || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                     String input = editUrl.getText().toString().trim();
                     hideOmniboxDropdown();
-                    loadUrl(input);
+                    controller.loadUrlOrSearch(input);
                     return true;
                 }
                 return false;
@@ -343,7 +266,7 @@ public class MainActivity extends AppCompatActivity {
 
             editUrl.setOnFocusChangeListener((v, hasFocus) -> {
                 if (hasFocus) {
-                    WebView web = tabManager.getCurrentWebView();
+                    WebView web = controller.getTabManager().getCurrentWebView();
                     if (web != null && web.getUrl() != null && !"about:blank".equals(web.getUrl())) {
                         editUrl.setText(web.getUrl());
                         editUrl.selectAll();
@@ -362,13 +285,9 @@ public class MainActivity extends AppCompatActivity {
                     if (!editUrl.hasFocus()) return;
                     if (pendingSuggestionRunnable != null) uiHandler.removeCallbacks(pendingSuggestionRunnable);
                     String q = s.toString();
-                    pendingSuggestionRunnable = () -> {
-                        WebTab tab = tabManager.getCurrentTab();
-                        boolean incog = tab != null && tab.isIncognito();
-                        suggestionProvider.querySuggestions(q, prefManager.getSearchEngineIndex(), incog, (query, list) -> {
-                            if (suggestionsAdapter != null) suggestionsAdapter.submitList(list);
-                        });
-                    };
+                    pendingSuggestionRunnable = () -> controller.querySuggestions(q, (query, list) -> {
+                        if (suggestionsAdapter != null) suggestionsAdapter.submitList(list);
+                    });
                     uiHandler.postDelayed(pendingSuggestionRunnable, 120);
                 }
                 @Override public void afterTextChanged(Editable s) {}
@@ -380,6 +299,266 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void observeViewModel() {
+        viewModel.getShortcuts().observe(this, items -> {
+            shortcutsList.clear();
+            if (items != null) shortcutsList.addAll(items);
+            if (shortcutsAdapter != null) shortcutsAdapter.notifyDataSetChanged();
+            if (layoutHomeEmptyState != null) {
+                layoutHomeEmptyState.setVisibility(shortcutsList.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+        });
+        viewModel.refreshHomeData();
+    }
+
+    private void applyToolbarPosition() {
+        if (topBarContainer == null || centerContainer == null || layoutOmniboxDropdown == null) return;
+        boolean bottom = prefManager.getToolbarPosition() == 1;
+
+        RelativeLayout.LayoutParams barParams = (RelativeLayout.LayoutParams) topBarContainer.getLayoutParams();
+        RelativeLayout.LayoutParams centerParams = (RelativeLayout.LayoutParams) centerContainer.getLayoutParams();
+        RelativeLayout.LayoutParams dropParams = (RelativeLayout.LayoutParams) layoutOmniboxDropdown.getLayoutParams();
+
+        barParams.removeRule(RelativeLayout.ALIGN_PARENT_TOP);
+        barParams.removeRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        centerParams.removeRule(RelativeLayout.BELOW);
+        centerParams.removeRule(RelativeLayout.ABOVE);
+        dropParams.removeRule(RelativeLayout.BELOW);
+        dropParams.removeRule(RelativeLayout.ABOVE);
+
+        if (bottom) {
+            barParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            centerParams.addRule(RelativeLayout.ABOVE, R.id.top_bar_container);
+            dropParams.addRule(RelativeLayout.ABOVE, R.id.top_bar_container);
+        } else {
+            barParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+            centerParams.addRule(RelativeLayout.BELOW, R.id.top_bar_container);
+            dropParams.addRule(RelativeLayout.BELOW, R.id.top_bar_container);
+        }
+        topBarContainer.setLayoutParams(barParams);
+        centerContainer.setLayoutParams(centerParams);
+        layoutOmniboxDropdown.setLayoutParams(dropParams);
+    }
+
+    // ==================== BrowserController.UiCallbacks ====================
+
+    @Override
+    public void onTabAttached(WebTab tab) {
+        if (webViewContainer == null || tab == null) return;
+        webViewContainer.removeAllViews();
+        WebView web = tab.getWebView();
+        if (web != null) {
+            if (web.getParent() instanceof ViewGroup) {
+                ((ViewGroup) web.getParent()).removeView(web);
+            }
+            webViewContainer.addView(web);
+            updateAddressBar(tab.getUrl());
+            updateHomeVisibility(tab.getUrl());
+        }
+        if (layoutTabCrashed != null) {
+            layoutTabCrashed.setVisibility(tab.isCrashed() ? View.VISIBLE : View.GONE);
+        }
+        updateNavButtons();
+        updateTabCount();
+    }
+
+    @Override
+    public void onPageStarted(WebTab tab, String url) {
+        updateRefreshStopIcon();
+        updateHomeVisibility(url);
+        updateAddressBar(url);
+        updateNavButtons();
+        if (layoutTabCrashed != null) layoutTabCrashed.setVisibility(View.GONE);
+    }
+
+    @Override
+    public void onPageFinished(WebTab tab, String url, String title) {
+        updateRefreshStopIcon();
+        if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
+        updateAddressBar(url);
+        updateNavButtons();
+        viewModel.checkBookmarked(url);
+    }
+
+    @Override
+    public void onUrlChanged(WebTab tab, String url, String title) {
+        updateAddressBar(url);
+        updateHomeVisibility(url);
+        updateNavButtons();
+    }
+
+    @Override
+    public void onProgressChanged(WebTab tab, int newProgress) {
+        if (progressBar == null) return;
+        if (newProgress < 100) {
+            progressBar.setVisibility(View.VISIBLE);
+            progressBar.setAlpha(1f);
+        }
+        if (progressAnimator != null) progressAnimator.cancel();
+        progressAnimator = ObjectAnimator.ofInt(progressBar, "progress", progressBar.getProgress(), newProgress);
+        progressAnimator.setDuration(150);
+        progressAnimator.setInterpolator(new DecelerateInterpolator());
+        progressAnimator.start();
+        if (newProgress == 100) {
+            progressBar.animate().alpha(0f).setDuration(200).withEndAction(() -> {
+                progressBar.setVisibility(View.GONE);
+                progressBar.setProgress(0);
+            }).start();
+        }
+    }
+
+    @Override
+    public void onTabCrashed(WebTab tab) {
+        if (layoutTabCrashed != null) layoutTabCrashed.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    public void onShowFullscreenView(View view, WebChromeClient.CustomViewCallback callback) {
+        if (customView != null) {
+            callback.onCustomViewHidden();
+            return;
+        }
+        customView = view;
+        customViewCallback = callback;
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        if (topBarContainer != null) topBarContainer.setVisibility(View.GONE);
+        if (customViewContainer != null) {
+            customViewContainer.addView(view);
+            customViewContainer.setVisibility(View.VISIBLE);
+        }
+        if (webViewContainer != null) webViewContainer.setVisibility(View.GONE);
+    }
+
+    @Override
+    public void onHideFullscreenView() {
+        if (customView == null) return;
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        if (customViewContainer != null) {
+            customViewContainer.removeView(customView);
+            customViewContainer.setVisibility(View.GONE);
+        }
+        if (webViewContainer != null) webViewContainer.setVisibility(View.VISIBLE);
+        if (topBarContainer != null) topBarContainer.setVisibility(View.VISIBLE);
+        if (customViewCallback != null) customViewCallback.onCustomViewHidden();
+        customView = null;
+        customViewCallback = null;
+    }
+
+    @Override
+    public void onLaunchFileChooser(Intent chooserIntent, ValueCallback<Uri[]> callback, Uri cameraUri) {
+        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+        filePathCallback = callback;
+        cameraPhotoUri = cameraUri;
+        startActivityForResult(chooserIntent, REQUEST_FILE_CHOOSER);
+    }
+
+    @Override
+    public void onLongPressContextMenu(int hitType, String extra) {
+        if (extra == null || extra.isEmpty() || isFinishing() || isDestroyed()) return;
+        boolean isImage = hitType == WebView.HitTestResult.IMAGE_TYPE || hitType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE;
+        BottomSheetContextMenuDialog dialog = BottomSheetContextMenuDialog.newInstance("Link", extra, isImage);
+        dialog.setOnContextMenuActionListener(new BottomSheetContextMenuDialog.OnContextMenuActionListener() {
+            @Override public void onOpenLink(String url) { controller.loadUrlOrSearch(url); }
+            @Override public void onOpenInNewTab(String url) { controller.createAndSelectTab(url, false); }
+            @Override public void onOpenInPrivateTab(String url) { controller.createAndSelectTab(url, true); }
+            @Override public void onCopyLink(String url) {
+                copyToClipboard("URL", url);
+                Toast.makeText(MainActivity.this, R.string.url_copied, Toast.LENGTH_SHORT).show();
+            }
+            @Override public void onDownloadMedia(String url) {
+                String mime = isImage ? "image/*" : null;
+                controller.getDownloadController().startDownload(url, null, null, mime, null);
+            }
+            @Override public void onShareMedia(String url) { shareUrl(url); }
+        });
+        dialog.show(getSupportFragmentManager(), "ContextMenu");
+    }
+
+    @Override
+    public void onScrollDirection(boolean scrollingDown, int scrollY) {
+        if (topBarContainer == null || prefManager.isHeaderHiddenManual()) return;
+        if (scrollingDown && !isBarsHidden) {
+            isBarsHidden = true;
+            float offset = prefManager.getToolbarPosition() == 1 ? topBarContainer.getHeight() : -topBarContainer.getHeight();
+            topBarContainer.animate().translationY(offset).setDuration(150).start();
+        } else if (!scrollingDown && isBarsHidden) {
+            isBarsHidden = false;
+            topBarContainer.animate().translationY(0).setDuration(150).start();
+        }
+    }
+
+    @Override
+    public void onVisitRecorded(String title, String url) {
+        viewModel.recordVisit(title, url);
+    }
+
+    // ==================== UI Helpers ====================
+
+    private void updateNavButtons() {
+        if (btnBack != null) {
+            boolean canBack = controller.canGoBack();
+            btnBack.setEnabled(canBack);
+            btnBack.setAlpha(canBack ? 1f : 0.35f);
+        }
+        if (btnForward != null) {
+            boolean canFwd = controller.canGoForward();
+            btnForward.setEnabled(canFwd);
+            btnForward.setAlpha(canFwd ? 1f : 0.35f);
+        }
+    }
+
+    private void updateRefreshStopIcon() {
+        if (btnRefresh != null) {
+            btnRefresh.setImageResource(controller.isPageLoading() ? R.drawable.ic_close : R.drawable.ic_refresh);
+        }
+    }
+
+    private void updateTabCount() {
+        if (txtTabCount != null) {
+            txtTabCount.setText(String.valueOf(controller.getTabManager().getTabCount()));
+        }
+    }
+
+    private void updateHomeVisibility(String url) {
+        boolean isHome = url == null || url.trim().isEmpty() || "about:blank".equalsIgnoreCase(url);
+        if (homeScreenLayout != null) homeScreenLayout.setVisibility(isHome ? View.VISIBLE : View.GONE);
+        if (swipeRefresh != null) swipeRefresh.setVisibility(isHome ? View.GONE : View.VISIBLE);
+        if (isHome) {
+            isBarsHidden = false;
+            if (topBarContainer != null) topBarContainer.animate().translationY(0).setDuration(120).start();
+            viewModel.refreshHomeData();
+        }
+    }
+
+    private void updateAddressBar(String url) {
+        if (editUrl == null || editUrl.hasFocus()) return;
+        if (url == null || url.trim().isEmpty() || "about:blank".equalsIgnoreCase(url)) {
+            editUrl.setText("");
+            updateSslIcon("about:blank");
+            return;
+        }
+        editUrl.setText(prefManager.isShowUrlScheme() ? url : WebUtils.formatUrlForDisplay(url));
+        updateSslIcon(url);
+    }
+
+    private void updateSslIcon(String url) {
+        if (btnSslLock == null) return;
+        if (url == null || url.isEmpty() || "about:blank".equals(url)) {
+            btnSslLock.setVisibility(View.GONE);
+            return;
+        }
+        btnSslLock.setVisibility(View.VISIBLE);
+        boolean secure = url.startsWith("https://");
+        btnSslLock.setImageResource(secure ? R.drawable.ic_lock : R.drawable.ic_warning);
+        btnSslLock.setColorFilter(ContextCompat.getColor(this, secure ? R.color.colorSuccess : R.color.colorError));
+    }
+
     private void showOmniboxDropdown() {
         if (layoutOmniboxDropdown == null) return;
         layoutOmniboxDropdown.setVisibility(View.VISIBLE);
@@ -387,7 +566,7 @@ public class MainActivity extends AppCompatActivity {
         if (btnOmniboxPasteGo != null) {
             btnOmniboxPasteGo.setVisibility(clip != null && !clip.isEmpty() ? View.VISIBLE : View.GONE);
         }
-        WebView web = tabManager.getCurrentWebView();
+        WebView web = controller.getTabManager().getCurrentWebView();
         boolean hasUrl = web != null && web.getUrl() != null && !"about:blank".equals(web.getUrl());
         if (btnOmniboxCopyUrl != null) {
             btnOmniboxCopyUrl.setVisibility(hasUrl ? View.VISIBLE : View.GONE);
@@ -403,362 +582,64 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void initTabManager() {
-        tabManager = new TabManager(this, prefManager);
-        tabManager.setTabFactory(this::createConfiguredWebViewForTab);
-    }
+    // ==================== Brave-Style Menu ====================
 
-    private void observeViewModel() {
-        viewModel.getShortcuts().observe(this, items -> {
-            shortcutsList.clear();
-            if (items != null) shortcutsList.addAll(items);
-            if (shortcutsAdapter != null) shortcutsAdapter.notifyDataSetChanged();
-            updateHomeEmptyState();
-        });
-        viewModel.getRecentHistory().observe(this, items -> updateHomeEmptyState());
-        viewModel.refreshHomeData();
-    }
+    private void showBraveMenu() {
+        if (isFinishing() || isDestroyed()) return;
+        BottomSheetDialog sheet = new BottomSheetDialog(this);
+        View v = getLayoutInflater().inflate(R.layout.dialog_menu_overflow, null);
+        sheet.setContentView(v);
 
-    private void updateHomeEmptyState() {
-        if (layoutHomeEmptyState != null) {
-            layoutHomeEmptyState.setVisibility(shortcutsList.isEmpty() ? View.VISIBLE : View.GONE);
+        WebTab currentTab = controller.getTabManager().getCurrentTab();
+        WebView currentWeb = controller.getTabManager().getCurrentWebView();
+        String currentUrl = currentWeb != null ? currentWeb.getUrl() : null;
+
+        SwitchCompat switchDesktop = v.findViewById(R.id.switch_desktop_site);
+        if (switchDesktop != null && currentTab != null) {
+            switchDesktop.setChecked(currentTab.isDesktopMode());
         }
-    }
 
-    private void applyToolbarPosition() {
-        if (topBarContainer == null || centerContainer == null) return;
-        boolean bottom = prefManager.getToolbarPosition() == 1;
-        RelativeLayout.LayoutParams barParams = (RelativeLayout.LayoutParams) topBarContainer.getLayoutParams();
-        RelativeLayout.LayoutParams centerParams = (RelativeLayout.LayoutParams) centerContainer.getLayoutParams();
-
-        barParams.removeRule(RelativeLayout.ALIGN_PARENT_TOP);
-        barParams.removeRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-        centerParams.removeRule(RelativeLayout.BELOW);
-        centerParams.removeRule(RelativeLayout.ABOVE);
-
-        if (bottom) {
-            barParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-            centerParams.addRule(RelativeLayout.ABOVE, R.id.top_bar_container);
-        } else {
-            barParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-            centerParams.addRule(RelativeLayout.BELOW, R.id.top_bar_container);
-        }
-        topBarContainer.setLayoutParams(barParams);
-        centerContainer.setLayoutParams(centerParams);
-    }
-
-    @SuppressLint({"JavascriptInterface"})
-    private WebView createConfiguredWebViewForTab(WebTab tab) {
-        NestedWebView webView = WebViewFactory.createWebView(this, prefManager, tab.isIncognito(), tab.isDesktopMode());
-
-        webView.addJavascriptInterface(new Object() {
-            @JavascriptInterface
-            public void onLongPress(final String type, final String extra) {
-                runOnUiThread(() -> {
-                    int hitType = WebView.HitTestResult.UNKNOWN_TYPE;
-                    if ("image".equals(type)) hitType = WebView.HitTestResult.IMAGE_TYPE;
-                    else if ("video".equals(type)) hitType = 99;
-                    else if ("link".equals(type)) hitType = WebView.HitTestResult.SRC_ANCHOR_TYPE;
-                    else if ("image_link".equals(type)) hitType = WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE;
-                    showContextMenuBottomSheet(hitType, extra);
-                });
-            }
-        }, "AndroidLongPress");
-
-        webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) ->
-                downloadController.startDownload(url, userAgent, contentDisposition, mimetype, null));
-
-        final WebEdgeGestureListener edgeListener = new WebEdgeGestureListener(this, webView);
-        webView.setOnTouchListener((v, event) -> edgeListener.onTouch(v, event));
-
-        webView.setOnScrollDeltaListener((dx, dy, event) -> {
-            if (prefManager.isHeaderHiddenManual()) return;
-            if (webView.getScrollY() <= 10 && isBarsHidden) {
-                showTopHeaderBar();
-                return;
-            }
-            if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
-                if (dy > 10 && isBarsHidden) showTopHeaderBar();
-                else if (dy < -10 && !isBarsHidden && webView.getScrollY() > 80) hideTopHeaderBar();
+        bindClick(v, R.id.menu_new_tab, () -> { sheet.dismiss(); controller.createAndSelectTab("about:blank", false); });
+        bindClick(v, R.id.menu_new_private_tab, () -> { sheet.dismiss(); controller.createAndSelectTab("about:blank", true); });
+        bindClick(v, R.id.menu_bookmarks, () -> { sheet.dismiss(); startActivityForResult(new Intent(this, BookmarksActivity.class), REQUEST_BOOKMARKS); });
+        bindClick(v, R.id.menu_history, () -> { sheet.dismiss(); startActivityForResult(new Intent(this, HistoryActivity.class), REQUEST_HISTORY); });
+        bindClick(v, R.id.menu_downloads, () -> { sheet.dismiss(); startActivity(new Intent(this, DownloadsActivity.class)); });
+        bindClick(v, R.id.menu_share, () -> { sheet.dismiss(); if (currentUrl != null && !"about:blank".equals(currentUrl)) shareUrl(currentUrl); });
+        bindClick(v, R.id.menu_find_in_page, () -> { sheet.dismiss(); showFindInPageDialog(); });
+        bindClick(v, R.id.menu_add_to_home, () -> {
+            sheet.dismiss();
+            if (currentWeb != null && currentUrl != null && !"about:blank".equals(currentUrl)) {
+                WebUtils.createPwaShortcut(this, currentWeb.getTitle(), currentUrl, currentWeb.getFavicon());
+                Toast.makeText(this, "Added to Home Screen", Toast.LENGTH_SHORT).show();
             }
         });
-
-        webView.setOnLongClickListener(v -> {
-            WebView.HitTestResult res = webView.getHitTestResult();
-            if (res != null && res.getType() != WebView.HitTestResult.UNKNOWN_TYPE && res.getExtra() != null) {
-                showContextMenuBottomSheet(res.getType(), res.getExtra());
-                return true;
+        bindClick(v, R.id.menu_desktop_site, () -> { sheet.dismiss(); controller.toggleDesktopMode(); });
+        bindClick(v, R.id.menu_translate, () -> {
+            sheet.dismiss();
+            if (currentWeb != null && currentUrl != null && !"about:blank".equals(currentUrl)) {
+                currentWeb.loadUrl(WebUtils.getTranslateUrl(currentUrl));
             }
-            return false;
         });
+        bindClick(v, R.id.menu_print, () -> { sheet.dismiss(); printCurrentPage(); });
+        bindClick(v, R.id.menu_settings, () -> { sheet.dismiss(); startActivity(new Intent(this, SettingsActivity.class)); });
 
-        webView.setWebViewClient(new BrowserWebViewClient(this, tab, prefManager, mediaSnifferEngine,
-                new BrowserWebViewClient.Callbacks() {
-                    @Override
-                    public void onPageStarted(WebTab t, String url, Bitmap favicon) {
-                        if (t == tabManager.getCurrentTab()) {
-                            isPageLoading = true;
-                            updateRefreshStopIcon();
-                            mediaSnifferEngine.clearDetectedMedia();
-                            checkHomeScreenVisibility(url);
-                            updateAddressBarDisplay(url, t.getTitle());
-                            if (layoutTabCrashed != null) layoutTabCrashed.setVisibility(View.GONE);
-                        }
-                    }
-
-                    @Override
-                    public void onPageFinished(WebTab t, String url, String title) {
-                        if (t == tabManager.getCurrentTab()) {
-                            isPageLoading = false;
-                            updateRefreshStopIcon();
-                            if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
-                            updateAddressBarDisplay(url, title);
-                            viewModel.checkBookmarked(url);
-                        }
-                        if (!t.isIncognito() && url != null && !"about:blank".equals(url)) {
-                            viewModel.recordVisit(title, url);
-                        }
-                    }
-
-                    @Override
-                    public void onUrlChanged(WebTab t, String url, String title) {
-                        if (t == tabManager.getCurrentTab()) {
-                            updateAddressBarDisplay(url, title);
-                            checkHomeScreenVisibility(url);
-                        }
-                    }
-
-                    @Override
-                    public void onBlockedCountChanged(WebTab t) {}
-
-                    @Override
-                    public void onTabCrashed(WebTab t) {
-                        if (t == tabManager.getCurrentTab() && layoutTabCrashed != null) {
-                            layoutTabCrashed.setVisibility(View.VISIBLE);
-                        }
-                    }
-                }));
-
-        webView.setWebChromeClient(new BrowserWebChromeClient(this, tab, prefManager, sitePermissionManager,
-                new BrowserWebChromeClient.Callbacks() {
-                    @Override
-                    public void onProgressChanged(WebTab t, int progress) {
-                        if (t == tabManager.getCurrentTab()) updateProgressBar(progress);
-                    }
-
-                    @Override
-                    public void onTitleChanged(WebTab t, String title) {
-                        if (t == tabManager.getCurrentTab()) updateAddressBarDisplay(t.getUrl(), title);
-                    }
-
-                    @Override
-                    public void onIconChanged(WebTab t, Bitmap icon) {}
-
-                    @Override
-                    public boolean onCreatePopupWindow(WebTab parentTab, Message resultMsg) {
-                        WebTab popupTab = tabManager.createTab("Popup", "about:blank", parentTab.isIncognito(), false);
-                        tabManager.selectTab(tabManager.getTabCount() - 1);
-                        attachCurrentTabWebView();
-                        WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
-                        if (transport != null && popupTab.getWebView() != null) {
-                            transport.setWebView(popupTab.getWebView());
-                            resultMsg.sendToTarget();
-                            return true;
-                        }
-                        return false;
-                    }
-
-                    @Override
-                    public void onShowFullscreenView(View view, WebChromeClient.CustomViewCallback callback) {
-                        if (customView != null) {
-                            callback.onCustomViewHidden();
-                            return;
-                        }
-                        customView = view;
-                        customViewCallback = callback;
-                        getWindow().getDecorView().setSystemUiVisibility(
-                                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                                        | View.SYSTEM_UI_FLAG_FULLSCREEN
-                                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-                        if (topBarContainer != null) topBarContainer.setVisibility(View.GONE);
-                        if (customViewContainer != null) {
-                            customViewContainer.addView(view);
-                            customViewContainer.setVisibility(View.VISIBLE);
-                        }
-                        if (webViewContainer != null) webViewContainer.setVisibility(View.GONE);
-                    }
-
-                    @Override
-                    public void onHideFullscreenView() {
-                        if (customView == null) return;
-                        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
-                        if (customViewContainer != null) {
-                            customViewContainer.removeView(customView);
-                            customViewContainer.setVisibility(View.GONE);
-                        }
-                        if (webViewContainer != null) webViewContainer.setVisibility(View.VISIBLE);
-                        if (topBarContainer != null) topBarContainer.setVisibility(View.VISIBLE);
-                        if (customViewCallback != null) customViewCallback.onCustomViewHidden();
-                        customView = null;
-                        customViewCallback = null;
-                    }
-
-                    @Override
-                    public void onLaunchFileChooser(Intent chooserIntent, ValueCallback<Uri[]> callback, Uri camUri) {
-                        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
-                        filePathCallback = callback;
-                        cameraPhotoUri = camUri;
-                        startActivityForResult(chooserIntent, REQUEST_FILE_CHOOSER);
-                    }
-
-                    @Override
-                    public void onConsoleLog(String level, String message, String source, int line) {}
-                }));
-
-        return webView;
+        sheet.show();
     }
 
-    private void createAndSelectTab(String url, boolean isIncognito) {
-        String target = (url == null || url.trim().isEmpty()) ? "about:blank" : url;
-        if (prefManager.isHttpsOnlyEnabled() && target.startsWith("http://")) {
-            target = WebUtils.upgradeToHttps(target);
-        }
-        WebTab tab = tabManager.createTab("New Tab", target, isIncognito, prefManager.isDesktopMode());
-        tabManager.selectTab(tabManager.getTabCount() - 1);
-        attachCurrentTabWebView();
-        if (!"about:blank".equals(target)) {
-            loadUrl(target);
+    private void printCurrentPage() {
+        WebView web = controller.getTabManager().getCurrentWebView();
+        if (web == null) return;
+        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+        if (pm != null) {
+            String jobName = "DeerOne_" + (web.getTitle() != null ? web.getTitle() : "Page");
+            PrintDocumentAdapter adapter = web.createPrintDocumentAdapter(jobName);
+            pm.print(jobName, adapter, new PrintAttributes.Builder().build());
         }
     }
 
-    private void attachCurrentTabWebView() {
-        if (webViewContainer == null) return;
-        webViewContainer.removeAllViews();
-        WebTab tab = tabManager.getCurrentTab();
-        if (tab == null) return;
-        WebView web = tab.getWebView();
-        if (web != null) {
-            if (web.getParent() instanceof android.view.ViewGroup) {
-                ((android.view.ViewGroup) web.getParent()).removeView(web);
-            }
-            webViewContainer.addView(web);
-            updateAddressBarDisplay(tab.getUrl(), tab.getTitle());
-            checkHomeScreenVisibility(tab.getUrl());
-        }
-        if (layoutTabCrashed != null) {
-            layoutTabCrashed.setVisibility(tab.isCrashed() ? View.VISIBLE : View.GONE);
-        }
-        updateTabCount();
-    }
+    // ==================== Home Screen ====================
 
-    private void reloadCrashedTab() {
-        WebTab tab = tabManager.getCurrentTab();
-        if (tab == null) return;
-        String url = tab.getUrl();
-        tabManager.suspendTab(tab);
-        tabManager.selectTab(tabManager.getCurrentTabIndex());
-        attachCurrentTabWebView();
-        if (url != null && !"about:blank".equals(url)) loadUrl(url);
-    }
-
-    private void loadUrl(String input) {
-        String targetUrl = WebUtils.processUrlOrQuery(
-                input, prefManager.getSearchEngineIndex(), prefManager.getCustomSearchUrl());
-        if (prefManager.isHttpsOnlyEnabled()) {
-            targetUrl = WebUtils.upgradeToHttps(targetUrl);
-        }
-
-        checkHomeScreenVisibility(targetUrl);
-        showTopHeaderBar();
-
-        WebView web = tabManager.getCurrentWebView();
-        if (web != null) {
-            if ("about:blank".equals(targetUrl)) {
-                web.loadUrl("about:blank");
-            } else if (prefManager.isDoNotTrack()) {
-                Map<String, String> headers = new HashMap<>();
-                headers.put("DNT", "1");
-                web.loadUrl(targetUrl, headers);
-            } else {
-                web.loadUrl(targetUrl);
-            }
-        }
-        updateAddressBarDisplay(targetUrl, "");
-    }
-
-    private void updateProgressBar(int newProgress) {
-        if (progressBar == null) return;
-        if (newProgress < 100) {
-            progressBar.setVisibility(View.VISIBLE);
-            progressBar.setAlpha(1f);
-        }
-        if (progressAnimator != null) progressAnimator.cancel();
-        progressAnimator = ObjectAnimator.ofInt(progressBar, "progress", progressBar.getProgress(), newProgress);
-        progressAnimator.setDuration(160);
-        progressAnimator.setInterpolator(new DecelerateInterpolator());
-        progressAnimator.start();
-        if (newProgress == 100) {
-            progressBar.animate().alpha(0f).setDuration(220).withEndAction(() -> {
-                progressBar.setVisibility(View.GONE);
-                progressBar.setProgress(0);
-            }).start();
-        }
-    }
-
-    private void updateRefreshStopIcon() {
-        if (btnRefresh != null) {
-            btnRefresh.setImageResource(isPageLoading ? R.drawable.ic_close : R.drawable.ic_refresh);
-        }
-    }
-
-    private void updateTabCount() {
-        if (txtTabCount != null) {
-            txtTabCount.setText(String.valueOf(tabManager.getTabCount()));
-        }
-    }
-
-    private void checkHomeScreenVisibility(String url) {
-        boolean isHome = url == null || url.trim().isEmpty() || "about:blank".equalsIgnoreCase(url);
-        if (homeScreenLayout != null) homeScreenLayout.setVisibility(isHome ? View.VISIBLE : View.GONE);
-        if (swipeRefresh != null) swipeRefresh.setVisibility(isHome ? View.GONE : View.VISIBLE);
-        if (btnReaderIndicator != null) btnReaderIndicator.setVisibility(isHome ? View.GONE : View.VISIBLE);
-        if (isHome) viewModel.refreshHomeData();
-    }
-
-    private void updateAddressBarDisplay(String url, String title) {
-        if (editUrl == null || editUrl.hasFocus()) return;
-        if (url == null || url.trim().isEmpty() || "about:blank".equalsIgnoreCase(url)) {
-            editUrl.setText("");
-            updateSslIcon("about:blank");
-            return;
-        }
-        String text = prefManager.isShowUrlScheme() ? url : WebUtils.formatUrlForDisplay(url);
-        editUrl.setText(text);
-        updateSslIcon(url);
-    }
-
-    private void updateSslIcon(String url) {
-        if (btnSslLock == null) return;
-        if (url == null || url.isEmpty() || "about:blank".equals(url)) {
-            btnSslLock.setVisibility(View.GONE);
-            return;
-        }
-        btnSslLock.setVisibility(View.VISIBLE);
-        if (url.startsWith("https://")) {
-            btnSslLock.setImageResource(R.drawable.ic_lock);
-            btnSslLock.setColorFilter(ContextCompat.getColor(this, R.color.colorSuccess));
-        } else {
-            btnSslLock.setImageResource(R.drawable.ic_warning);
-            btnSslLock.setColorFilter(ContextCompat.getColor(this, R.color.colorError));
-        }
-    }
-
-    // ==================== HOME SCREEN ====================
-
-    private void setupHomeScreenContent() {
+    private void setupHomeScreen() {
         if (homeScreenLayout == null) return;
         View cardHomeSearch = homeScreenLayout.findViewById(R.id.card_home_search);
         if (cardHomeSearch != null) {
@@ -771,44 +652,34 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        ImageView btnHomeVoice = homeScreenLayout.findViewById(R.id.btn_home_voice);
-        if (btnHomeVoice != null) {
-            btnHomeVoice.setOnClickListener(v -> launchVoiceSearch());
-        }
+        View btnHomeVoice = homeScreenLayout.findViewById(R.id.btn_home_voice);
+        if (btnHomeVoice != null) btnHomeVoice.setOnClickListener(v -> launchVoiceSearch());
 
-        View sBookmarks = homeScreenLayout.findViewById(R.id.shortcut_bookmarks);
-        View sHistory = homeScreenLayout.findViewById(R.id.shortcut_history);
-        View sDownloads = homeScreenLayout.findViewById(R.id.shortcut_downloads);
-        View sSettings = homeScreenLayout.findViewById(R.id.shortcut_settings);
+        bindClick(homeScreenLayout, R.id.shortcut_bookmarks, () -> startActivityForResult(new Intent(this, BookmarksActivity.class), REQUEST_BOOKMARKS));
+        bindClick(homeScreenLayout, R.id.shortcut_history, () -> startActivityForResult(new Intent(this, HistoryActivity.class), REQUEST_HISTORY));
+        bindClick(homeScreenLayout, R.id.shortcut_downloads, () -> startActivity(new Intent(this, DownloadsActivity.class)));
+        bindClick(homeScreenLayout, R.id.shortcut_settings, () -> startActivity(new Intent(this, SettingsActivity.class)));
+        bindClick(homeScreenLayout, R.id.btn_add_custom_shortcut, this::showAddShortcutDialog);
 
-        if (sBookmarks != null) sBookmarks.setOnClickListener(v -> startActivityForResult(new Intent(this, BookmarksActivity.class), REQUEST_BOOKMARKS));
-        if (sHistory != null) sHistory.setOnClickListener(v -> startActivityForResult(new Intent(this, HistoryActivity.class), REQUEST_HISTORY));
-        if (sDownloads != null) sDownloads.setOnClickListener(v -> startActivity(new Intent(this, DownloadsActivity.class)));
-        if (sSettings != null) sSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-
-        View btnAddShortcut = homeScreenLayout.findViewById(R.id.btn_add_custom_shortcut);
-        if (btnAddShortcut != null) btnAddShortcut.setOnClickListener(v -> showAddShortcutDialog());
-
-        recyclerCustomShortcuts = homeScreenLayout.findViewById(R.id.recycler_custom_shortcuts);
+        RecyclerView rvShortcuts = homeScreenLayout.findViewById(R.id.recycler_custom_shortcuts);
         layoutHomeEmptyState = homeScreenLayout.findViewById(R.id.layout_home_empty_state);
-
-        if (recyclerCustomShortcuts != null) {
-            recyclerCustomShortcuts.setLayoutManager(new GridLayoutManager(this, 4));
+        if (rvShortcuts != null) {
+            rvShortcuts.setLayoutManager(new GridLayoutManager(this, 4));
             shortcutsAdapter = new ShortcutsAdapter(shortcutsList, new ShortcutsAdapter.OnShortcutClickListener() {
-                @Override public void onShortcutClick(ShortcutItem item) { loadUrl(item.getUrl()); }
+                @Override public void onShortcutClick(ShortcutItem item) { controller.loadUrlOrSearch(item.getUrl()); }
                 @Override public void onShortcutLongClick(ShortcutItem item) {
                     new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Remove Shortcut?")
                             .setMessage("Remove " + item.getTitle() + "?")
                             .setPositiveButton("Remove", (d, w) -> AppExecutors.getInstance().diskIO().execute(() -> {
-                                dbHelper.deleteShortcut(item.getId());
+                                DatabaseHelper.getInstance(MainActivity.this).deleteShortcut(item.getId());
                                 viewModel.refreshHomeData();
                             }))
                             .setNegativeButton("Cancel", null)
                             .show();
                 }
             });
-            recyclerCustomShortcuts.setAdapter(shortcutsAdapter);
+            rvShortcuts.setAdapter(shortcutsAdapter);
         }
     }
 
@@ -827,7 +698,7 @@ public class MainActivity extends AppCompatActivity {
                     if (!t.isEmpty() && !u.isEmpty()) {
                         String full = WebUtils.processUrlOrQuery(u, prefManager.getSearchEngineIndex(), prefManager.getCustomSearchUrl());
                         AppExecutors.getInstance().diskIO().execute(() -> {
-                            dbHelper.addShortcut(new ShortcutItem(t, full));
+                            DatabaseHelper.getInstance(this).addShortcut(new ShortcutItem(t, full));
                             viewModel.refreshHomeData();
                         });
                     }
@@ -840,14 +711,14 @@ public class MainActivity extends AppCompatActivity {
         try {
             Intent voiceIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             voiceIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            voiceIntent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Search DeerOne...");
+            voiceIntent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Search...");
             startActivityForResult(voiceIntent, REQUEST_VOICE_SEARCH);
         } catch (Exception e) {
             Toast.makeText(this, "Voice search unavailable", Toast.LENGTH_SHORT).show();
         }
     }
 
-    // ==================== TAB SWITCHER ====================
+    // ==================== Tab Switcher ====================
 
     private void showTabsManagerDialog() {
         if (isFinishing() || isDestroyed()) return;
@@ -855,6 +726,7 @@ public class MainActivity extends AppCompatActivity {
         View view = getLayoutInflater().inflate(R.layout.dialog_tabs, null);
         dialog.setContentView(view);
 
+        TabManager tabManager = controller.getTabManager();
         RecyclerView recyclerTabs = view.findViewById(R.id.recycler_tabs);
         TextView btnToggleLayout = view.findViewById(R.id.btn_toggle_tab_layout);
         TextView btnRecentlyClosed = view.findViewById(R.id.btn_recently_closed);
@@ -868,18 +740,15 @@ public class MainActivity extends AppCompatActivity {
 
         final TabsAdapter[] adapterHolder = new TabsAdapter[1];
         TabsAdapter adapter = new TabsAdapter(tabManager.getTabs(), new TabsAdapter.OnTabClickListener() {
-            @Override
-            public void onTabSelect(int position) {
-                tabManager.selectTab(position);
-                attachCurrentTabWebView();
+            @Override public void onTabSelect(int position) {
+                controller.selectTab(position);
                 dialog.dismiss();
             }
 
-            @Override
-            public void onTabClose(int position) {
+            @Override public void onTabClose(int position) {
                 closeTabWithUndo(position, view);
                 if (tabManager.getTabCount() == 0) {
-                    createAndSelectTab("about:blank", false);
+                    controller.createAndSelectTab("about:blank", false);
                     dialog.dismiss();
                 } else {
                     adapterHolder[0].notifyDataSetChanged();
@@ -887,8 +756,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
-            @Override
-            public void onTabOptions(int position, View anchor) {
+            @Override public void onTabOptions(int position, View anchor) {
                 showTabItemOptions(position, anchor, () -> adapterHolder[0].notifyDataSetChanged());
             }
         });
@@ -897,11 +765,10 @@ public class MainActivity extends AppCompatActivity {
         adapterHolder[0] = adapter;
         recyclerTabs.setAdapter(adapter);
 
-        ItemTouchHelper touchHelper = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+        new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
                 ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT,
                 ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
-            @Override
-            public boolean onMove(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh, @NonNull RecyclerView.ViewHolder target) {
+            @Override public boolean onMove(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh, @NonNull RecyclerView.ViewHolder target) {
                 int from = vh.getAdapterPosition();
                 int to = target.getAdapterPosition();
                 tabManager.moveTab(from, to);
@@ -909,20 +776,17 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
 
-            @Override
-            public void onSwiped(@NonNull RecyclerView.ViewHolder vh, int dir) {
-                int pos = vh.getAdapterPosition();
-                closeTabWithUndo(pos, view);
+            @Override public void onSwiped(@NonNull RecyclerView.ViewHolder vh, int dir) {
+                closeTabWithUndo(vh.getAdapterPosition(), view);
                 if (tabManager.getTabCount() == 0) {
-                    createAndSelectTab("about:blank", false);
+                    controller.createAndSelectTab("about:blank", false);
                     dialog.dismiss();
                 } else {
                     adapter.notifyDataSetChanged();
                     updateTabCount();
                 }
             }
-        });
-        touchHelper.attachToRecyclerView(recyclerTabs);
+        }).attachToRecyclerView(recyclerTabs);
 
         btnToggleLayout.setText(isGrid[0] ? "List" : "Grid");
         btnToggleLayout.setOnClickListener(v -> {
@@ -934,19 +798,19 @@ public class MainActivity extends AppCompatActivity {
         });
 
         btnRecentlyClosed.setOnClickListener(v -> showRecentlyClosedDialog(dialog));
-        btnAdd.setOnClickListener(v -> { createAndSelectTab("about:blank", false); dialog.dismiss(); });
+        btnAdd.setOnClickListener(v -> { controller.createAndSelectTab("about:blank", false); dialog.dismiss(); });
         btnClose.setOnClickListener(v -> dialog.dismiss());
         if (btnCloseAll != null) {
             btnCloseAll.setOnClickListener(v -> {
                 tabManager.closeAllTabs(false);
-                if (tabManager.getTabCount() == 0) createAndSelectTab("about:blank", false);
-                else attachCurrentTabWebView();
+                if (tabManager.getTabCount() == 0) controller.createAndSelectTab("about:blank", false);
+                else onTabAttached(tabManager.getCurrentTab());
                 dialog.dismiss();
             });
         }
         if (btnIncognito != null) {
             btnIncognito.setOnClickListener(v -> {
-                createAndSelectTab("about:blank", true);
+                controller.createAndSelectTab("about:blank", true);
                 dialog.dismiss();
             });
         }
@@ -954,22 +818,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void closeTabWithUndo(int position, View anchorView) {
+        TabManager tabManager = controller.getTabManager();
         TabManager.ClosedTabEntry closed = tabManager.closeTab(position);
-        if (tabManager.getTabCount() > 0) attachCurrentTabWebView();
+        if (tabManager.getTabCount() > 0) onTabAttached(tabManager.getCurrentTab());
         if (closed != null) {
             Snackbar.make(anchorView, "Tab closed", Snackbar.LENGTH_LONG)
                     .setAction("UNDO", v -> {
                         WebTab restored = tabManager.restoreLastClosedTab();
                         if (restored != null) {
-                            tabManager.selectTab(tabManager.getTabCount() - 1);
-                            attachCurrentTabWebView();
+                            controller.selectTab(tabManager.getTabCount() - 1);
                         }
                     }).show();
         }
     }
 
     private void showRecentlyClosedDialog(BottomSheetDialog parentDialog) {
-        List<TabManager.ClosedTabEntry> list = tabManager.getRecentlyClosed();
+        List<TabManager.ClosedTabEntry> list = controller.getTabManager().getRecentlyClosed();
         if (list.isEmpty()) {
             Toast.makeText(this, "No recently closed tabs", Toast.LENGTH_SHORT).show();
             return;
@@ -982,13 +846,13 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle("Recently Closed Tabs")
                 .setItems(titles, (d, which) -> {
                     TabManager.ClosedTabEntry entry = list.get(which);
-                    createAndSelectTab(entry.url, entry.isIncognito);
+                    controller.createAndSelectTab(entry.url, entry.isIncognito);
                     parentDialog.dismiss();
-                })
-                .show();
+                }).show();
     }
 
     private void showTabItemOptions(int position, View anchor, Runnable onUpdated) {
+        TabManager tabManager = controller.getTabManager();
         if (position < 0 || position >= tabManager.getTabCount()) return;
         WebTab tab = tabManager.getTabs().get(position);
         PopupMenu menu = new PopupMenu(this, anchor);
@@ -998,10 +862,7 @@ public class MainActivity extends AppCompatActivity {
         menu.getMenu().add(0, 4, 3, tab.getGroupName() == null ? "Add to Tab Group" : "Remove from Group");
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
-                case 1:
-                    tab.setPinned(!tab.isPinned());
-                    onUpdated.run();
-                    return true;
+                case 1: tab.setPinned(!tab.isPinned()); onUpdated.run(); return true;
                 case 2:
                     tab.setMuted(!tab.isMuted());
                     if (tab.getWebView() != null) {
@@ -1011,8 +872,7 @@ public class MainActivity extends AppCompatActivity {
                     return true;
                 case 3:
                     tabManager.duplicateTab(position);
-                    tabManager.selectTab(tabManager.getTabCount() - 1);
-                    attachCurrentTabWebView();
+                    controller.selectTab(tabManager.getTabCount() - 1);
                     onUpdated.run();
                     return true;
                 case 4:
@@ -1022,7 +882,7 @@ public class MainActivity extends AppCompatActivity {
                         onUpdated.run();
                     } else {
                         EditText input = new EditText(this);
-                        input.setHint("Group name (e.g. Work)");
+                        input.setHint("Group name");
                         new AlertDialog.Builder(this)
                                 .setTitle("Tab Group")
                                 .setView(input)
@@ -1044,225 +904,7 @@ public class MainActivity extends AppCompatActivity {
         menu.show();
     }
 
-    // ==================== OVERFLOW MENU & ACTIONS ====================
-
-    private void showOverflowMenu() {
-        if (isFinishing() || isDestroyed()) return;
-        BottomSheetDialog bottomSheet = new BottomSheetDialog(this);
-        View dialogView = getLayoutInflater().inflate(R.layout.dialog_menu_overflow, null);
-        bottomSheet.setContentView(dialogView);
-
-        WebView currentWeb = tabManager.getCurrentWebView();
-        WebTab currentTab = tabManager.getCurrentTab();
-
-        TextView txtMenuTitle = dialogView.findViewById(R.id.txt_menu_title);
-        if (txtMenuTitle != null && currentTab != null) {
-            txtMenuTitle.setText(currentTab.getTitle());
-        }
-
-        View menuBack = dialogView.findViewById(R.id.menu_nav_back);
-        if (menuBack != null) {
-            boolean canBack = currentWeb != null && currentWeb.canGoBack();
-            menuBack.setEnabled(canBack);
-            menuBack.setAlpha(canBack ? 1f : 0.4f);
-            menuBack.setOnClickListener(v -> { bottomSheet.dismiss(); if (canBack) currentWeb.goBack(); });
-        }
-
-        View menuForward = dialogView.findViewById(R.id.menu_nav_forward);
-        if (menuForward != null) {
-            boolean canFwd = currentWeb != null && currentWeb.canGoForward();
-            menuForward.setEnabled(canFwd);
-            menuForward.setAlpha(canFwd ? 1f : 0.4f);
-            menuForward.setOnClickListener(v -> { bottomSheet.dismiss(); if (canFwd) currentWeb.goForward(); });
-        }
-
-        View menuHome = dialogView.findViewById(R.id.menu_nav_home);
-        if (menuHome != null) {
-            menuHome.setOnClickListener(v -> { bottomSheet.dismiss(); loadUrl(prefManager.getHomepage()); });
-        }
-
-        View menuRefresh = dialogView.findViewById(R.id.menu_nav_refresh);
-        if (menuRefresh != null) {
-            menuRefresh.setOnClickListener(v -> { bottomSheet.dismiss(); if (currentWeb != null) currentWeb.reload(); });
-        }
-
-        SwitchCompat switchDesktop = dialogView.findViewById(R.id.switch_desktop_site);
-        if (switchDesktop != null && currentTab != null) switchDesktop.setChecked(currentTab.isDesktopMode());
-
-        SwitchCompat switchNight = dialogView.findViewById(R.id.switch_night_mode);
-        if (switchNight != null) switchNight.setChecked(prefManager.isNightMode());
-
-        bindClick(dialogView, R.id.menu_action_new_tab, () -> { bottomSheet.dismiss(); createAndSelectTab("about:blank", false); });
-        bindClick(dialogView, R.id.menu_action_incognito, () -> { bottomSheet.dismiss(); createAndSelectTab("about:blank", true); });
-        bindClick(dialogView, R.id.menu_action_add_bookmark, () -> {
-            bottomSheet.dismiss();
-            if (currentWeb != null && currentWeb.getUrl() != null) {
-                viewModel.toggleBookmark(currentWeb.getTitle(), currentWeb.getUrl());
-                Toast.makeText(this, R.string.bookmark_added, Toast.LENGTH_SHORT).show();
-            }
-        });
-        bindClick(dialogView, R.id.menu_action_share, () -> { bottomSheet.dismiss(); showShareOptionsDialog(); });
-        bindClick(dialogView, R.id.menu_action_bookmarks, () -> { bottomSheet.dismiss(); startActivityForResult(new Intent(this, BookmarksActivity.class), REQUEST_BOOKMARKS); });
-        bindClick(dialogView, R.id.menu_action_history, () -> { bottomSheet.dismiss(); startActivityForResult(new Intent(this, HistoryActivity.class), REQUEST_HISTORY); });
-        bindClick(dialogView, R.id.menu_action_downloads, () -> { bottomSheet.dismiss(); startActivity(new Intent(this, DownloadsActivity.class)); });
-        bindClick(dialogView, R.id.menu_action_desktop_site, () -> {
-            bottomSheet.dismiss();
-            if (currentTab != null) {
-                boolean next = !currentTab.isDesktopMode();
-                currentTab.setDesktopMode(next);
-                if (currentTab.getWebView() != null) {
-                    WebUtils.setDesktopMode(currentTab.getWebView(), next);
-                    currentTab.getWebView().reload();
-                }
-            }
-        });
-        bindClick(dialogView, R.id.menu_action_night_mode, () -> {
-            prefManager.setNightMode(!prefManager.isNightMode());
-            bottomSheet.dismiss();
-            recreate();
-        });
-        bindClick(dialogView, R.id.menu_action_settings, () -> { bottomSheet.dismiss(); startActivity(new Intent(this, SettingsActivity.class)); });
-
-        // Extra Chrome Tools row via long-press or "More Tools" on title
-        if (txtMenuTitle != null) {
-            txtMenuTitle.setOnClickListener(v -> {
-                bottomSheet.dismiss();
-                showMoreBrowserToolsDialog();
-            });
-        }
-
-        bottomSheet.show();
-    }
-
-    private void showMoreBrowserToolsDialog() {
-        WebView web = tabManager.getCurrentWebView();
-        String[] tools = {
-                "Find in Page",
-                "Reader Mode",
-                "Save to Reading List & Offline",
-                "Reading List",
-                "Translate Page",
-                "Print / Save as PDF",
-                "Share QR Code",
-                "Add to Home Screen",
-                "Password Manager",
-                "Autofill Profiles",
-                "View Page Source",
-                "Developer Console Logs",
-                "Experimental Flags"
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("Browser Tools")
-                .setItems(tools, (d, which) -> {
-                    switch (which) {
-                        case 0: showFindInPageDialog(); break;
-                        case 1: showReaderModeDialog(); break;
-                        case 2: saveCurrentPageOffline(); break;
-                        case 3: startActivityForResult(new Intent(this, ReadingListActivity.class), REQUEST_READING_LIST); break;
-                        case 4: if (web != null && web.getUrl() != null) web.loadUrl(WebUtils.getTranslateUrl(web.getUrl())); break;
-                        case 5: printOrSavePdf(); break;
-                        case 6: if (web != null && web.getUrl() != null) QrTools.showQrShareDialog(this, web.getUrl()); break;
-                        case 7: if (web != null && web.getUrl() != null) WebUtils.createPwaShortcut(this, web.getTitle(), web.getUrl(), web.getFavicon()); break;
-                        case 8: startActivity(new Intent(this, PasswordManagerActivity.class)); break;
-                        case 9: startActivity(new Intent(this, AutofillActivity.class)); break;
-                        case 10: openViewSource(); break;
-                        case 11: showConsoleLogsDialog(); break;
-                        case 12: startActivity(new Intent(this, FlagsActivity.class)); break;
-                    }
-                })
-                .show();
-    }
-
-    private void showShareOptionsDialog() {
-        WebView web = tabManager.getCurrentWebView();
-        if (web == null || web.getUrl() == null || "about:blank".equals(web.getUrl())) return;
-        String url = web.getUrl();
-        String[] opts = {"Share Link", "Share QR Code", "Copy Link", "Print / Save PDF", "Open in External App"};
-        new AlertDialog.Builder(this)
-                .setTitle("Share")
-                .setItems(opts, (d, which) -> {
-                    switch (which) {
-                        case 0:
-                            Intent share = new Intent(Intent.ACTION_SEND);
-                            share.setType("text/plain");
-                            share.putExtra(Intent.EXTRA_TEXT, url);
-                            startActivity(Intent.createChooser(share, "Share Page"));
-                            break;
-                        case 1: QrTools.showQrShareDialog(this, url); break;
-                        case 2: copyToClipboard("URL", url); Toast.makeText(this, R.string.url_copied, Toast.LENGTH_SHORT).show(); break;
-                        case 3: printOrSavePdf(); break;
-                        case 4: startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); break;
-                    }
-                })
-                .show();
-    }
-
-    private void printOrSavePdf() {
-        WebView web = tabManager.getCurrentWebView();
-        if (web == null) return;
-        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-        if (pm != null) {
-            String jobName = "DeerOne_" + (web.getTitle() != null ? web.getTitle() : "Page");
-            PrintDocumentAdapter adapter = web.createPrintDocumentAdapter(jobName);
-            pm.print(jobName, adapter, new PrintAttributes.Builder().build());
-        }
-    }
-
-    private void showReaderModeDialog() {
-        WebView web = tabManager.getCurrentWebView();
-        if (web == null) return;
-        web.evaluateJavascript(ReaderModeEngine.buildReaderScript(
-                prefManager.getReaderFontSize(), prefManager.getReaderTheme()), null);
-
-        String[] opts = {"Text Smaller (-)", "Text Larger (+)", "Theme: Light", "Theme: Sepia", "Theme: Dark", "Save Offline"};
-        new AlertDialog.Builder(this)
-                .setTitle("Reader Mode")
-                .setItems(opts, (d, w) -> {
-                    if (w == 0) prefManager.setReaderFontSize(Math.max(12, prefManager.getReaderFontSize() - 2));
-                    else if (w == 1) prefManager.setReaderFontSize(Math.min(30, prefManager.getReaderFontSize() + 2));
-                    else if (w == 2) prefManager.setReaderTheme(ReaderModeEngine.THEME_LIGHT);
-                    else if (w == 3) prefManager.setReaderTheme(ReaderModeEngine.THEME_SEPIA);
-                    else if (w == 4) prefManager.setReaderTheme(ReaderModeEngine.THEME_DARK);
-                    else if (w == 5) { saveCurrentPageOffline(); return; }
-                    web.evaluateJavascript(ReaderModeEngine.buildReaderScript(
-                            prefManager.getReaderFontSize(), prefManager.getReaderTheme()), null);
-                })
-                .show();
-    }
-
-    private void saveCurrentPageOffline() {
-        WebView web = tabManager.getCurrentWebView();
-        if (web == null || web.getUrl() == null || "about:blank".equals(web.getUrl())) return;
-        String title = web.getTitle();
-        String url = web.getUrl();
-        ReaderModeEngine.saveOfflineArchive(this, web, title, path ->
-                viewModel.saveOfflineReadingList(title, url, path, () ->
-                        Toast.makeText(this, "Saved to Reading List & Offline", Toast.LENGTH_SHORT).show()));
-    }
-
-    private void openViewSource() {
-        WebView web = tabManager.getCurrentWebView();
-        if (web == null) return;
-        String url = web.getUrl();
-        web.evaluateJavascript("document.documentElement.outerHTML", value -> {
-            String unescaped = value != null ? value.replace("\\u003C", "<").replace("\\n", "\n").replace("\\\"", "\"") : "";
-            Intent intent = new Intent(this, ViewSourceActivity.class);
-            intent.putExtra(ViewSourceActivity.EXTRA_SOURCE, unescaped);
-            intent.putExtra(ViewSourceActivity.EXTRA_URL, url);
-            startActivity(intent);
-        });
-    }
-
-    private void showConsoleLogsDialog() {
-        List<String> logs = BrowserWebChromeClient.getConsoleLogsSnapshot();
-        String msg = logs.isEmpty() ? "No console messages recorded." : TextUtils.join("\n\n", logs);
-        new AlertDialog.Builder(this)
-                .setTitle("JS Console Logs")
-                .setMessage(msg)
-                .setPositiveButton("Close", null)
-                .setNeutralButton("Clear", (d, w) -> BrowserWebChromeClient.clearConsoleLogs())
-                .show();
-    }
+    // ==================== Find & Shields Dialogs ====================
 
     private void showFindInPageDialog() {
         if (isFinishing() || isDestroyed()) return;
@@ -1275,7 +917,7 @@ public class MainActivity extends AppCompatActivity {
         ImageButton btnNext = dialogView.findViewById(R.id.btn_find_next);
         ImageButton btnClose = dialogView.findViewById(R.id.btn_find_close);
 
-        WebView currentWeb = tabManager.getCurrentWebView();
+        WebView currentWeb = controller.getTabManager().getCurrentWebView();
         if (currentWeb != null) {
             currentWeb.setFindListener((active, count, done) -> {
                 if (count > 0) {
@@ -1326,11 +968,11 @@ public class MainActivity extends AppCompatActivity {
         ImageView btnClose = view.findViewById(R.id.btn_close_dashboard);
         if (btnClose != null) btnClose.setOnClickListener(v -> dialog.dismiss());
 
-        WebView currentWeb = tabManager.getCurrentWebView();
-        WebTab currentTab = tabManager.getCurrentTab();
+        WebView currentWeb = controller.getTabManager().getCurrentWebView();
+        WebTab currentTab = controller.getTabManager().getCurrentTab();
         String url = currentWeb != null ? currentWeb.getUrl() : "";
         String host = WebUtils.formatUrlForDisplay(url);
-        if (txtHostname != null) txtHostname.setText(host.isEmpty() ? "DeerOne Home" : host);
+        if (txtHostname != null) txtHostname.setText(host.isEmpty() ? "New Tab" : host);
 
         int siteAds = AdBlocker.getBlockedAdsCount(host);
         int siteTrackers = AdBlocker.getBlockedTrackersCount(host);
@@ -1360,31 +1002,16 @@ public class MainActivity extends AppCompatActivity {
             if (txtSecurityDesc != null) txtSecurityDesc.setText("You are viewing a local or unencrypted page.");
             if (layoutCertInfo != null) layoutCertInfo.setVisibility(View.GONE);
         }
-
         dialog.show();
     }
 
-    private void showContextMenuBottomSheet(int type, String extra) {
-        if (extra == null || extra.isEmpty() || isFinishing() || isDestroyed()) return;
-        BottomSheetContextMenuDialog dialog = BottomSheetContextMenuDialog.newInstance("Link / Media", extra);
-        dialog.setOnContextMenuActionListener(new BottomSheetContextMenuDialog.OnContextMenuActionListener() {
-            @Override public void onOpenInNewTab(String url) { createAndSelectTab(url, false); }
-            @Override public void onCopyLink(String url) {
-                copyToClipboard("URL", url);
-                Toast.makeText(MainActivity.this, R.string.url_copied, Toast.LENGTH_SHORT).show();
-            }
-            @Override public void onDownloadMedia(String url) {
-                String mime = (type == WebView.HitTestResult.IMAGE_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) ? "image/*" : null;
-                downloadController.startDownload(url, null, null, mime, null);
-            }
-            @Override public void onShareMedia(String url) {
-                Intent share = new Intent(Intent.ACTION_SEND);
-                share.setType("text/plain");
-                share.putExtra(Intent.EXTRA_TEXT, url);
-                startActivity(Intent.createChooser(share, "Share"));
-            }
-        });
-        dialog.show(getSupportFragmentManager(), "ContextMenu");
+    // ==================== Utilities & Lifecycle ====================
+
+    private void shareUrl(String url) {
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_TEXT, url);
+        startActivity(Intent.createChooser(share, "Share Page"));
     }
 
     private void bindClick(View root, int id, Runnable action) {
@@ -1406,17 +1033,6 @@ public class MainActivity extends AppCompatActivity {
         return null;
     }
 
-    private void showTopHeaderBar() {
-        isBarsHidden = false;
-        if (topBarContainer != null) topBarContainer.animate().translationY(0).setDuration(150).start();
-    }
-
-    private void hideTopHeaderBar() {
-        if (topBarContainer == null) return;
-        isBarsHidden = true;
-        topBarContainer.animate().translationY(-topBarContainer.getHeight()).setDuration(150).start();
-    }
-
     private void requestPermissionsIfNecessary() {
         List<String> perms = new ArrayList<>();
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -1431,33 +1047,18 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ==================== LIFECYCLE & RESULTS ====================
-
     @Override
     protected void onResume() {
         super.onResume();
         applyToolbarPosition();
         if (swipeRefresh != null) swipeRefresh.setEnabled(prefManager.isPullToRefresh());
-        WebView current = tabManager.getCurrentWebView();
-        WebTab tab = tabManager.getCurrentTab();
-        if (current != null && tab != null) {
-            WebViewFactory.applySettings(current.getSettings(), current, prefManager, tab.isIncognito(), tab.isDesktopMode());
-            current.onResume();
-            current.resumeTimers();
-        }
+        controller.onResume();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        WebView current = tabManager.getCurrentWebView();
-        if (current != null && !prefManager.isBackgroundVideoEnabled()) {
-            current.onPause();
-            current.pauseTimers();
-        }
-        if (prefManager.isSessionRestoreEnabled()) {
-            AppExecutors.getInstance().diskIO().execute(() -> tabManager.saveSessionToDisk());
-        }
+        controller.onPause();
     }
 
     @Override
@@ -1468,10 +1069,7 @@ public class MainActivity extends AppCompatActivity {
             filePathCallback = null;
         }
         if (webViewContainer != null) webViewContainer.removeAllViews();
-        if (!tabManager.hasIncognitoTabs()) {
-            CookieManager.getInstance().flush();
-        }
-        tabManager.closeAllTabs(true);
+        controller.onDestroy();
         super.onDestroy();
     }
 
@@ -1485,23 +1083,20 @@ public class MainActivity extends AppCompatActivity {
                 filePathCallback = null;
                 cameraPhotoUri = null;
             }
-        } else if ((requestCode == REQUEST_BOOKMARKS || requestCode == REQUEST_HISTORY || requestCode == REQUEST_READING_LIST)
+        } else if ((requestCode == REQUEST_BOOKMARKS || requestCode == REQUEST_HISTORY)
                 && resultCode == RESULT_OK && data != null) {
             String urls = data.getStringExtra("urls");
             if (urls != null && !urls.isEmpty()) {
                 for (String u : urls.split(";;;")) {
-                    if (!u.trim().isEmpty()) createAndSelectTab(u.trim(), false);
+                    if (!u.trim().isEmpty()) controller.createAndSelectTab(u.trim(), false);
                 }
             } else {
                 String url = data.getStringExtra("url");
-                if (url != null) loadUrl(url);
+                if (url != null) controller.loadUrlOrSearch(url);
             }
         } else if (requestCode == REQUEST_VOICE_SEARCH && resultCode == RESULT_OK && data != null) {
             ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (matches != null && !matches.isEmpty()) loadUrl(matches.get(0));
-        } else if (requestCode == REQUEST_QR_SCAN && resultCode == RESULT_OK && data != null) {
-            String qr = data.getStringExtra(QrScannerActivity.EXTRA_QR_RESULT);
-            if (qr != null && !qr.isEmpty()) loadUrl(qr);
+            if (matches != null && !matches.isEmpty()) controller.loadUrlOrSearch(matches.get(0));
         }
     }
 
@@ -1512,25 +1107,25 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (customView != null) {
-            WebView web = tabManager.getCurrentWebView();
+            WebView web = controller.getTabManager().getCurrentWebView();
             if (web != null && web.getWebChromeClient() != null) {
                 web.getWebChromeClient().onHideCustomView();
             }
             return;
         }
-        WebView current = tabManager.getCurrentWebView();
-        if (current != null && current.canGoBack()) {
-            current.goBack();
+        if (controller.canGoBack()) {
+            controller.goBack();
             return;
         }
+        WebView current = controller.getTabManager().getCurrentWebView();
         if (current != null && current.getUrl() != null && !"about:blank".equals(current.getUrl())) {
-            loadUrl("about:blank");
+            controller.loadUrlOrSearch("about:blank");
             return;
         }
         if (backPressedTime + 2000 > System.currentTimeMillis()) {
             super.onBackPressed();
         } else {
-            Toast.makeText(this, "Press back again to exit DeerOne", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show();
             backPressedTime = System.currentTimeMillis();
         }
     }
@@ -1541,10 +1136,8 @@ public class MainActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && prefManager.isAutoPipEnabled()) {
             if (customViewContainer != null && customViewContainer.getVisibility() == View.VISIBLE) {
                 try {
-                    PictureInPictureParams params = new PictureInPictureParams.Builder()
-                            .setAspectRatio(new Rational(16, 9))
-                            .build();
-                    enterPictureInPictureMode(params);
+                    enterPictureInPictureMode(new PictureInPictureParams.Builder()
+                            .setAspectRatio(new Rational(16, 9)).build());
                 } catch (Exception ignored) {}
             }
         }

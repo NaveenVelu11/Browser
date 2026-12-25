@@ -4,17 +4,25 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.DrawableRes;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.fragment.app.Fragment;
 
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.naveen.browser.security.DnsOverHttpsResolver;
@@ -25,366 +33,693 @@ import com.naveen.browser.utils.PreferenceManager;
 import com.naveen.browser.utils.SitePermissionManager;
 
 /**
- * Chrome-style Settings Activity covering Search Engines (including Custom),
- * Startup/Homepage, Appearance (Theme, Dynamic Colors, Toolbar Position),
- * Passwords, Autofill, Privacy/Security (DoH, Safe Browsing, Shields),
- * Site Settings, Downloads, Accessibility, and Developer Flags.
+ * Brave-style hierarchical Settings Activity.
+ * Root -> Category -> Sub-screen / Radio Selection -> Controls,
+ * using unified BrowserSettingRow, BrowserSwitchRow, BrowserRadioRow, and BrowserSectionHeader components.
  */
 public class SettingsActivity extends AppCompatActivity {
 
-    private PreferenceManager pref;
-
-    private TextView tvSubtitleSearchEngine;
-    private TextView tvSubtitleHomepage;
-    private TextView tvSubtitleLandingPage;
-    private TextView tvSubtitleTheme;
-    private TextView tvSubtitlePrivacy;
-
-    private static final String[] SEARCH_ENGINES = {
-            "Google", "DuckDuckGo", "Bing", "Brave Search", "Yahoo", "Ecosia", "Startpage", "Custom Search Engine..."
-    };
-
-    private static final String[] STARTUP_MODES = {
-            "Continue where you left off", "Open New Tab page", "Open Homepage URL"
-    };
-
-    private static final String[] THEMES = {
-            "Follow System", "Light Theme", "Dark Theme"
-    };
+    private TextView txtTitle;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        pref = new PreferenceManager(this);
         setContentView(R.layout.activity_settings);
 
+        txtTitle = findViewById(R.id.txt_settings_title);
         ImageButton btnBack = findViewById(R.id.btn_back_settings);
-        ImageButton btnClose = findViewById(R.id.btn_close_settings);
-        if (btnBack != null) btnBack.setOnClickListener(v -> finish());
-        if (btnClose != null) btnClose.setOnClickListener(v -> finish());
+        if (btnBack != null) btnBack.setOnClickListener(v -> onBackPressed());
 
-        tvSubtitleSearchEngine = findViewById(R.id.tv_subtitle_search_engine);
-        tvSubtitleHomepage = findViewById(R.id.tv_subtitle_homepage);
-        tvSubtitleLandingPage = findViewById(R.id.tv_subtitle_landing_page);
-        tvSubtitleTheme = findViewById(R.id.tv_subtitle_theme);
-        tvSubtitlePrivacy = findViewById(R.id.tv_subtitle_privacy);
+        getSupportFragmentManager().addOnBackStackChangedListener(this::updateToolbarTitle);
 
-        updateSubtitles();
-
-        bindClick(R.id.row_search_engine, this::showSearchEngineDialog);
-        bindClick(R.id.row_homepage, this::showHomepageDialog);
-        bindClick(R.id.row_landing_page, this::showStartupAndToolbarDialog);
-        bindClick(R.id.row_theme, this::showThemeAndAccessibilityDialog);
-        bindClick(R.id.row_passwords, () -> startActivity(new Intent(this, PasswordManagerActivity.class)));
-        bindClick(R.id.row_sync, () -> startActivity(new Intent(this, AutofillActivity.class)));
-        bindClick(R.id.row_privacy_report, this::showPrivacyShieldsDialog);
-        bindClick(R.id.row_site_settings, this::showSiteSettingsDialog);
-        bindClick(R.id.row_downloads, this::showDownloadSettingsDialog);
-        bindClick(R.id.row_clear_data, this::showClearDataDialog);
+        if (savedInstanceState == null) {
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.settings_container, new RootCategoryFragment())
+                    .commit();
+        }
+        updateToolbarTitle();
     }
 
-    private void bindClick(int id, Runnable action) {
-        View v = findViewById(id);
-        if (v != null) v.setOnClickListener(view -> action.run());
+    public void openScreen(Fragment fragment, String title) {
+        getSupportFragmentManager().beginTransaction()
+                .setCustomAnimations(
+                        R.anim.slide_in_right, R.anim.slide_out_left,
+                        R.anim.slide_in_left, R.anim.slide_out_right)
+                .replace(R.id.settings_container, fragment)
+                .addToBackStack(title)
+                .commit();
     }
 
-    private void updateSubtitles() {
-        if (tvSubtitleSearchEngine != null) {
-            int idx = pref.getSearchEngineIndex();
-            if (idx == 7) {
-                tvSubtitleSearchEngine.setText("Custom: " + pref.getCustomSearchName());
-            } else if (idx >= 0 && idx < SEARCH_ENGINES.length) {
-                tvSubtitleSearchEngine.setText(SEARCH_ENGINES[idx]);
+    private void updateToolbarTitle() {
+        int count = getSupportFragmentManager().getBackStackEntryCount();
+        if (txtTitle != null) {
+            if (count == 0) txtTitle.setText(R.string.settings);
+            else txtTitle.setText(getSupportFragmentManager().getBackStackEntryAt(count - 1).getName());
+        }
+    }
+
+    // ==================== Reusable Design System Base Fragment ====================
+
+    public abstract static class BaseSettingsFragment extends Fragment {
+        protected PreferenceManager pref;
+        protected LinearLayout listContainer;
+
+        @Nullable
+        @Override
+        public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+            pref = new PreferenceManager(requireContext());
+            ScrollView scroll = new ScrollView(requireContext());
+            scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            listContainer = new LinearLayout(requireContext());
+            listContainer.setOrientation(LinearLayout.VERTICAL);
+            listContainer.setPadding(0, dp(4), 0, dp(24));
+            scroll.addView(listContainer, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            buildItems();
+            return scroll;
+        }
+
+        protected abstract void buildItems();
+
+        protected void addSectionHeader(String title) {
+            View v = LayoutInflater.from(requireContext()).inflate(R.layout.item_setting_section, listContainer, false);
+            TextView tv = v.findViewById(R.id.txt_section_header);
+            tv.setText(title);
+            listContainer.addView(v);
+        }
+
+        protected void addNavRow(@DrawableRes int iconRes, String title, String subtitle, boolean showChevron, Runnable onClick) {
+            View row = LayoutInflater.from(requireContext()).inflate(R.layout.item_setting_row, listContainer, false);
+            ImageView icon = row.findViewById(R.id.img_setting_icon);
+            TextView tvTitle = row.findViewById(R.id.txt_setting_title);
+            TextView tvSub = row.findViewById(R.id.txt_setting_subtitle);
+            ImageView chevron = row.findViewById(R.id.img_setting_chevron);
+
+            if (iconRes != 0) {
+                icon.setImageResource(iconRes);
+                icon.setVisibility(View.VISIBLE);
+            } else {
+                icon.setVisibility(View.GONE);
+            }
+            tvTitle.setText(title);
+            if (subtitle != null && !subtitle.isEmpty()) {
+                tvSub.setText(subtitle);
+                tvSub.setVisibility(View.VISIBLE);
+            }
+            chevron.setVisibility(showChevron ? View.VISIBLE : View.GONE);
+            row.setOnClickListener(v -> onClick.run());
+            listContainer.addView(row);
+        }
+
+        protected void addSwitchRow(@DrawableRes int iconRes, String title, String subtitle, boolean checked, SwitchCallback cb) {
+            View row = LayoutInflater.from(requireContext()).inflate(R.layout.item_setting_switch, listContainer, false);
+            ImageView icon = row.findViewById(R.id.img_setting_icon);
+            TextView tvTitle = row.findViewById(R.id.txt_setting_title);
+            TextView tvSub = row.findViewById(R.id.txt_setting_subtitle);
+            SwitchMaterial sw = row.findViewById(R.id.switch_setting);
+
+            if (iconRes != 0) {
+                icon.setImageResource(iconRes);
+                icon.setVisibility(View.VISIBLE);
+            } else {
+                icon.setVisibility(View.GONE);
+            }
+            tvTitle.setText(title);
+            if (subtitle != null && !subtitle.isEmpty()) {
+                tvSub.setText(subtitle);
+                tvSub.setVisibility(View.VISIBLE);
+            }
+            sw.setChecked(checked);
+            sw.setOnCheckedChangeListener((btn, isChecked) -> cb.onChanged(isChecked));
+            row.setOnClickListener(v -> sw.toggle());
+            listContainer.addView(row);
+        }
+
+        protected void addRadioRow(String title, String subtitle, boolean checked, Runnable onSelect) {
+            View row = LayoutInflater.from(requireContext()).inflate(R.layout.item_setting_radio, listContainer, false);
+            RadioButton rb = row.findViewById(R.id.radio_setting);
+            TextView tvTitle = row.findViewById(R.id.txt_setting_title);
+            TextView tvSub = row.findViewById(R.id.txt_setting_subtitle);
+
+            rb.setChecked(checked);
+            tvTitle.setText(title);
+            if (subtitle != null && !subtitle.isEmpty()) {
+                tvSub.setText(subtitle);
+                tvSub.setVisibility(View.VISIBLE);
+            }
+            row.setOnClickListener(v -> onSelect.run());
+            listContainer.addView(row);
+        }
+
+        protected void refresh() {
+            if (listContainer != null) {
+                listContainer.removeAllViews();
+                buildItems();
             }
         }
-        if (tvSubtitleHomepage != null) {
-            String hp = pref.getHomepage();
-            tvSubtitleHomepage.setText(hp != null && !hp.isEmpty() ? hp : "about:blank");
+
+        protected SettingsActivity host() {
+            return (SettingsActivity) requireActivity();
         }
-        if (tvSubtitleLandingPage != null) {
-            int mode = pref.getStartupMode();
-            String pos = pref.getToolbarPosition() == 1 ? "Bottom Bar" : "Top Bar";
-            tvSubtitleLandingPage.setText(STARTUP_MODES[Math.max(0, Math.min(2, mode))] + " • " + pos);
+
+        protected int dp(int v) {
+            return (int) (v * getResources().getDisplayMetrics().density);
         }
-        if (tvSubtitleTheme != null) {
-            int themeMode = pref.getThemeMode();
-            tvSubtitleTheme.setText(THEMES[Math.max(0, Math.min(2, themeMode))]);
-        }
-        if (tvSubtitlePrivacy != null) {
-            boolean active = pref.isAdBlockEnabled() || pref.isTrackerBlockEnabled();
-            String doh = pref.isDohEnabled() ? " • DoH On" : "";
-            tvSubtitlePrivacy.setText((active ? "Shields Active" : "Shields Off") + doh);
+
+        protected interface SwitchCallback {
+            void onChanged(boolean checked);
         }
     }
 
-    private void showSearchEngineDialog() {
-        int current = Math.min(SEARCH_ENGINES.length - 1, Math.max(0, pref.getSearchEngineIndex()));
-        new AlertDialog.Builder(this)
-                .setTitle("Select Search Engine")
-                .setSingleChoiceItems(SEARCH_ENGINES, current, (dialog, which) -> {
-                    dialog.dismiss();
-                    if (which == 7) {
-                        showCustomSearchEngineDialog();
-                    } else {
-                        pref.setSearchEngineIndex(which);
-                        updateSubtitles();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
+    // ==================== 1. Root Settings ====================
 
-    private void showCustomSearchEngineDialog() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(40, 20, 40, 10);
-
-        EditText eName = new EditText(this);
-        eName.setHint("Engine Name (e.g. Kagi)");
-        eName.setText(pref.getCustomSearchName());
-        layout.addView(eName);
-
-        EditText eUrl = new EditText(this);
-        eUrl.setHint("Search URL with %s (e.g. https://kagi.com/search?q=%s)");
-        eUrl.setText(pref.getCustomSearchUrl());
-        layout.addView(eUrl);
-
-        new AlertDialog.Builder(this)
-                .setTitle("Custom Search Engine")
-                .setView(layout)
-                .setPositiveButton("Save", (d, w) -> {
-                    String url = eUrl.getText().toString().trim();
-                    if (url.contains("%s")) {
-                        pref.setCustomSearchName(eName.getText().toString().trim());
-                        pref.setCustomSearchUrl(url);
-                        pref.setSearchEngineIndex(7);
-                        updateSubtitles();
-                    } else {
-                        Toast.makeText(this, "URL must contain %s placeholder", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void showHomepageDialog() {
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setText(pref.getHomepage());
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        LinearLayout container = new LinearLayout(this);
-        container.setPadding(pad, pad, pad, pad);
-        container.addView(input, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        new AlertDialog.Builder(this)
-                .setTitle("Set Homepage URL")
-                .setView(container)
-                .setPositiveButton("Save", (dialog, which) -> {
-                    String url = input.getText().toString().trim();
-                    pref.setHomepage(url.isEmpty() ? PreferenceManager.DEFAULT_HOMEPAGE : url);
-                    updateSubtitles();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void showStartupAndToolbarDialog() {
-        String[] opts = {
-                "Startup: Continue where you left off",
-                "Startup: Open New Tab page",
-                "Startup: Open Homepage",
-                "Toolbar Position: Top",
-                "Toolbar Position: Bottom",
-                "Pull-to-Refresh: " + (pref.isPullToRefresh() ? "ON" : "OFF")
+    public static class RootCategoryFragment extends BaseSettingsFragment {
+        private static final String[] ENGINES = {
+                "Google", "DuckDuckGo", "Bing", "Brave Search", "Yahoo", "Ecosia", "Startpage", "Custom"
         };
-        new AlertDialog.Builder(this)
-                .setTitle("Startup & Toolbar")
-                .setItems(opts, (d, which) -> {
-                    if (which <= 2) pref.setStartupMode(which);
-                    else if (which == 3) pref.setToolbarPosition(0);
-                    else if (which == 4) pref.setToolbarPosition(1);
-                    else if (which == 5) pref.setPullToRefresh(!pref.isPullToRefresh());
-                    updateSubtitles();
-                })
-                .show();
+
+        @Override
+        protected void buildItems() {
+            addSectionHeader("Basics");
+            addNavRow(R.drawable.ic_home, "General", "Homepage and startup behavior", true, () ->
+                    host().openScreen(new GeneralFragment(), "General"));
+
+            int seIdx = Math.max(0, Math.min(ENGINES.length - 1, pref.getSearchEngineIndex()));
+            String seSub = seIdx == 7 && !pref.getCustomSearchName().isEmpty() ? pref.getCustomSearchName() : ENGINES[seIdx];
+            addNavRow(R.drawable.ic_search, "Search Engine", seSub, true, () ->
+                    host().openScreen(new SearchEngineFragment(), "Search Engine"));
+
+            addNavRow(R.drawable.ic_browser, "Appearance", "Theme, toolbar position, font size", true, () ->
+                    host().openScreen(new AppearanceFragment(), "Appearance"));
+
+            addNavRow(R.drawable.ic_tabs, "Tabs", "Tab layout, restore tabs, memory", true, () ->
+                    host().openScreen(new TabsFragment(), "Tabs"));
+
+            addSectionHeader("Privacy & Security");
+            addNavRow(R.drawable.ic_shield_check, "Privacy & Security", "Shields, DoH, Safe Browsing, Clear data", true, () ->
+                    host().openScreen(new PrivacyFragment(), "Privacy & Security"));
+
+            addNavRow(R.drawable.ic_lock, "Site Settings", "Permissions, cookies, storage", true, () ->
+                    host().openScreen(new SiteSettingsFragment(), "Site Settings"));
+
+            addNavRow(R.drawable.ic_lock, "Passwords", "Saved logins & breach check", true, () ->
+                    startActivity(new Intent(requireContext(), PasswordManagerActivity.class)));
+
+            addNavRow(R.drawable.ic_settings, "Autofill", "Addresses, emails, payment cards", true, () ->
+                    startActivity(new Intent(requireContext(), AutofillActivity.class)));
+
+            addSectionHeader("System");
+            addNavRow(R.drawable.ic_download, "Downloads", "Save location & notifications", true, () ->
+                    host().openScreen(new DownloadsFragment(), "Downloads"));
+
+            addNavRow(R.drawable.ic_settings, "Accessibility", "Text scaling, force zoom, high contrast", true, () ->
+                    host().openScreen(new AccessibilityFragment(), "Accessibility"));
+
+            addNavRow(R.drawable.ic_settings, "Advanced", "Pull-to-refresh, User Agent, flags", true, () ->
+                    host().openScreen(new AdvancedFragment(), "Advanced"));
+        }
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            refresh();
+        }
     }
 
-    private void showThemeAndAccessibilityDialog() {
-        String[] opts = {
-                "Theme: Follow System",
-                "Theme: Light",
-                "Theme: Dark",
-                "Dynamic Colors (Android 12+): " + (pref.isDynamicColorsEnabled() ? "ON" : "OFF"),
-                "Page Zoom (" + pref.getPageZoomPercent() + "%)",
-                "Force Enable Zoom: " + (pref.isForceEnableZoom() ? "ON" : "OFF"),
-                "High Contrast Mode: " + (pref.isHighContrastMode() ? "ON" : "OFF"),
-                "Developer Flags (chrome://flags)"
+    // ==================== 2. General ====================
+
+    public static class GeneralFragment extends BaseSettingsFragment {
+        private static final String[] STARTUPS = {"Continue where you left off", "Open New Tab page", "Open Homepage"};
+
+        @Override
+        protected void buildItems() {
+            addNavRow(R.drawable.ic_home, "Homepage", pref.getHomepage(), true, this::showHomepageEditor);
+
+            int sIdx = Math.max(0, Math.min(2, pref.getStartupMode()));
+            addNavRow(R.drawable.ic_browser, "On Startup", STARTUPS[sIdx], true, () ->
+                    host().openScreen(new StartupSelectionFragment(), "On Startup"));
+        }
+
+        private void showHomepageEditor() {
+            EditText input = new EditText(requireContext());
+            input.setSingleLine(true);
+            input.setText(pref.getHomepage());
+            LinearLayout box = new LinearLayout(requireContext());
+            box.setPadding(dp(20), dp(12), dp(20), dp(4));
+            box.addView(input, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            new AlertDialog.Builder(requireContext())
+                    .setTitle("Homepage URL")
+                    .setView(box)
+                    .setPositiveButton("Save", (d, w) -> {
+                        String url = input.getText().toString().trim();
+                        pref.setHomepage(url.isEmpty() ? PreferenceManager.DEFAULT_HOMEPAGE : url);
+                        refresh();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        }
+
+        @Override public void onResume() { super.onResume(); refresh(); }
+    }
+
+    public static class StartupSelectionFragment extends BaseSettingsFragment {
+        private static final String[] STARTUPS = {"Continue where you left off", "Open New Tab page", "Open Homepage"};
+
+        @Override
+        protected void buildItems() {
+            int cur = Math.max(0, Math.min(2, pref.getStartupMode()));
+            for (int i = 0; i < STARTUPS.length; i++) {
+                final int idx = i;
+                addRadioRow(STARTUPS[i], null, cur == i, () -> {
+                    pref.setStartupMode(idx);
+                    pref.setSessionRestoreEnabled(idx == 0);
+                    getParentFragmentManager().popBackStack();
+                });
+            }
+        }
+    }
+
+    // ==================== 3. Search Engine (Radio Screen) ====================
+
+    public static class SearchEngineFragment extends BaseSettingsFragment {
+        private static final String[] ENGINES = {
+                "Google", "DuckDuckGo", "Bing", "Brave Search", "Yahoo", "Ecosia", "Startpage"
         };
-        new AlertDialog.Builder(this)
-                .setTitle("Appearance & Accessibility")
-                .setItems(opts, (d, which) -> {
-                    if (which <= 2) {
-                        pref.setThemeMode(which);
-                    } else if (which == 3) {
-                        pref.setDynamicColorsEnabled(!pref.isDynamicColorsEnabled());
-                    } else if (which == 4) {
-                        showPageZoomDialog();
-                        return;
-                    } else if (which == 5) {
-                        pref.setForceEnableZoom(!pref.isForceEnableZoom());
-                    } else if (which == 6) {
-                        pref.setHighContrastMode(!pref.isHighContrastMode());
-                    } else if (which == 7) {
-                        startActivity(new Intent(this, FlagsActivity.class));
-                        return;
-                    }
-                    updateSubtitles();
-                })
-                .show();
+
+        @Override
+        protected void buildItems() {
+            addSectionHeader("Default Search Engine");
+            int cur = pref.getSearchEngineIndex();
+            for (int i = 0; i < ENGINES.length; i++) {
+                final int idx = i;
+                addRadioRow(ENGINES[i], null, cur == i, () -> {
+                    pref.setSearchEngineIndex(idx);
+                    getParentFragmentManager().popBackStack();
+                });
+            }
+            addSectionHeader("Custom");
+            addRadioRow("Custom Search Engine",
+                    pref.getCustomSearchUrl().isEmpty() ? "Tap to configure (%s)" : pref.getCustomSearchName() + " — " + pref.getCustomSearchUrl(),
+                    cur == 7, this::showCustomEngineDialog);
+        }
+
+        private void showCustomEngineDialog() {
+            LinearLayout layout = new LinearLayout(requireContext());
+            layout.setOrientation(LinearLayout.VERTICAL);
+            layout.setPadding(dp(20), dp(10), dp(20), dp(4));
+            EditText eName = new EditText(requireContext());
+            eName.setHint("Engine Name");
+            eName.setText(pref.getCustomSearchName());
+            layout.addView(eName);
+            EditText eUrl = new EditText(requireContext());
+            eUrl.setHint("URL with %s (e.g. https://search.brave.com/search?q=%s)");
+            eUrl.setText(pref.getCustomSearchUrl());
+            layout.addView(eUrl);
+
+            new AlertDialog.Builder(requireContext())
+                    .setTitle("Custom Search Engine")
+                    .setView(layout)
+                    .setPositiveButton("Save", (d, w) -> {
+                        String u = eUrl.getText().toString().trim();
+                        if (u.contains("%s")) {
+                            pref.setCustomSearchName(eName.getText().toString().trim());
+                            pref.setCustomSearchUrl(u);
+                            pref.setSearchEngineIndex(7);
+                            getParentFragmentManager().popBackStack();
+                        } else {
+                            Toast.makeText(requireContext(), "URL must contain %s", Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        }
     }
 
-    private void showPageZoomDialog() {
-        String[] zooms = {"75%", "90%", "100% (Default)", "115%", "125%", "150%", "175%"};
-        int[] vals = {75, 90, 100, 115, 125, 150, 175};
-        new AlertDialog.Builder(this)
-                .setTitle("Default Page Zoom")
-                .setItems(zooms, (d, w) -> pref.setPageZoomPercent(vals[w]))
-                .show();
+    // ==================== 4. Appearance ====================
+
+    public static class AppearanceFragment extends BaseSettingsFragment {
+        private static final String[] THEMES = {"Follow System", "Light", "Dark"};
+
+        @Override
+        protected void buildItems() {
+            int tIdx = Math.max(0, Math.min(2, pref.getThemeMode()));
+            addNavRow(R.drawable.ic_browser, "Theme", THEMES[tIdx], true, () ->
+                    host().openScreen(new ThemeSelectionFragment(), "Theme"));
+
+            addNavRow(R.drawable.ic_settings, "Toolbar Position",
+                    pref.getToolbarPosition() == 1 ? "Bottom (One-Handed)" : "Top", true, () ->
+                    host().openScreen(new ToolbarPositionFragment(), "Toolbar Position"));
+
+            addNavRow(R.drawable.ic_settings, "Page Zoom", pref.getPageZoomPercent() + "%", true, () ->
+                    host().openScreen(new PageZoomSelectionFragment(), "Page Zoom"));
+
+            addSwitchRow(R.drawable.ic_browser, "Dynamic Colors", "Adapt palette on Android 12+",
+                    pref.isDynamicColorsEnabled(), pref::setDynamicColorsEnabled);
+
+            addSwitchRow(R.drawable.ic_search, "Show Full URL Scheme", "Display https:// in address bar",
+                    pref.isShowUrlScheme(), pref::setShowUrlScheme);
+        }
+
+        @Override public void onResume() { super.onResume(); refresh(); }
     }
 
-    private void showPrivacyShieldsDialog() {
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_privacy_shields, null);
-        if (view == null) return;
-
-        SwitchMaterial swAdBlock = view.findViewById(R.id.sw_ad_block);
-        SwitchMaterial swTrackerBlock = view.findViewById(R.id.sw_tracker_block);
-        SwitchMaterial swHttps = view.findViewById(R.id.sw_https_only);
-        SwitchMaterial swDNT = view.findViewById(R.id.sw_dnt);
-        SwitchMaterial swPopups = view.findViewById(R.id.sw_popups);
-        SwitchMaterial swSafeBrowsing = view.findViewById(R.id.sw_safe_browsing);
-        SwitchMaterial swBgVideo = view.findViewById(R.id.sw_background_video);
-
-        if (swAdBlock != null) swAdBlock.setChecked(pref.isAdBlockEnabled());
-        if (swTrackerBlock != null) swTrackerBlock.setChecked(pref.isTrackerBlockEnabled());
-        if (swHttps != null) swHttps.setChecked(pref.isHttpsOnlyEnabled());
-        if (swDNT != null) swDNT.setChecked(pref.isDoNotTrack());
-        if (swPopups != null) swPopups.setChecked(pref.isBlockPopups());
-        if (swSafeBrowsing != null) swSafeBrowsing.setChecked(pref.isSafeBrowsingEnabled());
-        if (swBgVideo != null) swBgVideo.setChecked(pref.isBackgroundVideoEnabled());
-
-        new AlertDialog.Builder(this)
-                .setTitle("Privacy & Shields")
-                .setView(view)
-                .setPositiveButton("Save", (dialog, which) -> {
-                    if (swAdBlock != null) pref.setAdBlockEnabled(swAdBlock.isChecked());
-                    if (swTrackerBlock != null) pref.setTrackerBlockEnabled(swTrackerBlock.isChecked());
-                    if (swHttps != null) pref.setHttpsOnlyEnabled(swHttps.isChecked());
-                    if (swDNT != null) pref.setDoNotTrack(swDNT.isChecked());
-                    if (swPopups != null) pref.setBlockPopups(swPopups.isChecked());
-                    if (swSafeBrowsing != null) pref.setSafeBrowsingEnabled(swSafeBrowsing.isChecked());
-                    if (swBgVideo != null) pref.setBackgroundVideoEnabled(swBgVideo.isChecked());
-                    updateSubtitles();
-                    Toast.makeText(this, "Privacy preferences saved", Toast.LENGTH_SHORT).show();
-                })
-                .setNeutralButton("DoH Settings", (d, w) -> showDohDialog())
-                .setNegativeButton("Cancel", null)
-                .show();
+    public static class ThemeSelectionFragment extends BaseSettingsFragment {
+        private static final String[] THEMES = {"Follow System", "Light", "Dark"};
+        @Override protected void buildItems() {
+            int cur = Math.max(0, Math.min(2, pref.getThemeMode()));
+            for (int i = 0; i < THEMES.length; i++) {
+                final int idx = i;
+                addRadioRow(THEMES[i], null, cur == i, () -> {
+                    pref.setThemeMode(idx);
+                    getParentFragmentManager().popBackStack();
+                });
+            }
+        }
     }
 
-    private void showDohDialog() {
-        String[] providers = {
-                "Disabled",
-                DnsOverHttpsResolver.getProviderName(0),
-                DnsOverHttpsResolver.getProviderName(1),
-                DnsOverHttpsResolver.getProviderName(2)
-        };
-        int cur = !pref.isDohEnabled() ? 0 : pref.getDohProvider() + 1;
-        new AlertDialog.Builder(this)
-                .setTitle("DNS-over-HTTPS (DoH)")
-                .setSingleChoiceItems(providers, cur, (d, w) -> {
-                    if (w == 0) {
-                        pref.setDohEnabled(false);
-                    } else {
-                        pref.setDohEnabled(true);
-                        pref.setDohProvider(w - 1);
-                    }
-                    updateSubtitles();
-                    d.dismiss();
-                })
-                .show();
+    public static class ToolbarPositionFragment extends BaseSettingsFragment {
+        @Override protected void buildItems() {
+            int cur = pref.getToolbarPosition();
+            addRadioRow("Top Toolbar", "Classic browser address bar at top", cur == 0, () -> {
+                pref.setToolbarPosition(0);
+                getParentFragmentManager().popBackStack();
+            });
+            addRadioRow("Bottom Toolbar", "Ergonomic one-handed address bar at bottom", cur == 1, () -> {
+                pref.setToolbarPosition(1);
+                getParentFragmentManager().popBackStack();
+            });
+        }
     }
 
-    private void showSiteSettingsDialog() {
-        String[] options = {
-                "Clear Site Permissions (Camera, Mic, Location)",
-                "Cookies: Allow All",
-                "Cookies: Block Third-Party",
-                "Cookies: Block All",
-                "JavaScript: " + (pref.isJavaScriptEnabled() ? "Allowed" : "Blocked"),
-                "Location: " + (pref.isLocationEnabled() ? "Ask" : "Blocked")
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("Site Settings")
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        new SitePermissionManager(this).clearAllPermissions();
-                        Toast.makeText(this, "Site permissions cleared", Toast.LENGTH_SHORT).show();
-                    } else if (which == 1) {
-                        pref.setCookiePolicy(0);
-                    } else if (which == 2) {
-                        pref.setCookiePolicy(1);
-                    } else if (which == 3) {
-                        pref.setCookiePolicy(2);
-                    } else if (which == 4) {
-                        pref.setJavaScriptEnabled(!pref.isJavaScriptEnabled());
-                    } else if (which == 5) {
-                        pref.setLocationEnabled(!pref.isLocationEnabled());
-                    }
-                })
-                .setNegativeButton("Close", null)
-                .show();
+    // ==================== 5. Tabs ====================
+
+    public static class TabsFragment extends BaseSettingsFragment {
+        @Override
+        protected void buildItems() {
+            addNavRow(R.drawable.ic_tabs, "Tab Switcher Layout",
+                    pref.getTabViewMode() == 0 ? "Grid View" : "List View", true, () ->
+                    host().openScreen(new TabLayoutSelectionFragment(), "Tab Switcher Layout"));
+
+            addSwitchRow(R.drawable.ic_tabs, "Background Tab Suspension",
+                    "Hibernate inactive tabs to save RAM on 50+ tabs",
+                    pref.isTabSuspensionEnabled(), pref::setTabSuspensionEnabled);
+        }
+
+        @Override public void onResume() { super.onResume(); refresh(); }
     }
 
-    private void showDownloadSettingsDialog() {
-        String[] opts = {
-                "Open Downloads Manager",
-                "Save Location: Downloads",
-                "Save Location: Documents",
-                "Save Location: Pictures",
-                "Download Notifications: " + (pref.isDownloadNotifications() ? "ON" : "OFF")
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("Downloads")
-                .setItems(opts, (d, w) -> {
-                    if (w == 0) startActivity(new Intent(this, DownloadsActivity.class));
-                    else if (w == 1) pref.setDownloadPath("Downloads");
-                    else if (w == 2) pref.setDownloadPath("Documents");
-                    else if (w == 3) pref.setDownloadPath("Pictures");
-                    else if (w == 4) pref.setDownloadNotifications(!pref.isDownloadNotifications());
-                })
-                .show();
+    public static class TabLayoutSelectionFragment extends BaseSettingsFragment {
+        @Override protected void buildItems() {
+            int cur = pref.getTabViewMode();
+            addRadioRow("Grid View", "Preview cards with thumbnails", cur == 0, () -> {
+                pref.setTabViewMode(0);
+                getParentFragmentManager().popBackStack();
+            });
+            addRadioRow("List View", "Compact single-column list", cur == 1, () -> {
+                pref.setTabViewMode(1);
+                getParentFragmentManager().popBackStack();
+            });
+        }
     }
 
-    private void showClearDataDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Clear Browsing Data?")
-                .setMessage("Remove cached files, cookies, web storage, and site permissions.")
-                .setPositiveButton("Clear Data", (dialog, which) -> {
+    // ==================== 6. Privacy & Security ====================
+
+    public static class PrivacyFragment extends BaseSettingsFragment {
+        @Override
+        protected void buildItems() {
+            addSectionHeader("Shields & Tracking Protection");
+            addSwitchRow(R.drawable.ic_shield_check, "Block Ads", "Network and cosmetic ad blocking", pref.isAdBlockEnabled(), pref::setAdBlockEnabled);
+            addSwitchRow(R.drawable.ic_shield_check, "Block Trackers", "Block analytics and tracking scripts", pref.isTrackerBlockEnabled(), pref::setTrackerBlockEnabled);
+            addSwitchRow(R.drawable.ic_shield_check, "Fingerprinting Protection", "Normalize device hardware signals", pref.isFingerprintingProtectionEnabled(), pref::setFingerprintingProtectionEnabled);
+            addSwitchRow(R.drawable.ic_lock, "HTTPS-Only Mode", "Upgrade HTTP requests to HTTPS", pref.isHttpsOnlyEnabled(), pref::setHttpsOnlyEnabled);
+            addSwitchRow(R.drawable.ic_lock, "Strict SSL", "Block untrusted certificates", pref.isStrictSslEnabled(), pref::setStrictSslEnabled);
+            addSwitchRow(R.drawable.ic_shield_check, "Safe Browsing", "Protect against dangerous sites", pref.isSafeBrowsingEnabled(), pref::setSafeBrowsingEnabled);
+            addSwitchRow(R.drawable.ic_shield_check, "Do Not Track", "Send DNT: 1 header", pref.isDoNotTrack(), pref::setDoNotTrack);
+
+            addSectionHeader("Network & Data");
+            String dohSub = pref.isDohEnabled() ? DnsOverHttpsResolver.getProviderName(pref.getDohProvider()) : "Disabled";
+            addNavRow(R.drawable.ic_lock, "DNS-over-HTTPS (DoH)", dohSub, true, () ->
+                    host().openScreen(new DohSelectionFragment(), "DNS-over-HTTPS"));
+
+            addNavRow(R.drawable.ic_lock, "Site Settings", "Permissions, cookies, storage", true, () ->
+                    host().openScreen(new SiteSettingsFragment(), "Site Settings"));
+
+            addNavRow(R.drawable.ic_delete, "Clear Browsing Data", "Clear history, cookies, cache, storage", true, () ->
+                    startActivity(new Intent(requireContext(), HistoryActivity.class)));
+        }
+
+        @Override public void onResume() { super.onResume(); refresh(); }
+    }
+
+    public static class DohSelectionFragment extends BaseSettingsFragment {
+        @Override protected void buildItems() {
+            int cur = !pref.isDohEnabled() ? 0 : pref.getDohProvider() + 1;
+            String[] names = {"Disabled", DnsOverHttpsResolver.getProviderName(0),
+                    DnsOverHttpsResolver.getProviderName(1), DnsOverHttpsResolver.getProviderName(2)};
+            for (int i = 0; i < names.length; i++) {
+                final int idx = i;
+                addRadioRow(names[i], null, cur == i, () -> {
+                    if (idx == 0) pref.setDohEnabled(false);
+                    else { pref.setDohEnabled(true); pref.setDohProvider(idx - 1); }
+                    getParentFragmentManager().popBackStack();
+                });
+            }
+        }
+    }
+
+    // ==================== 7. Site Settings (Chrome/Brave Hierarchy) ====================
+
+    public static class SiteSettingsFragment extends BaseSettingsFragment {
+        @Override
+        protected void buildItems() {
+            addSectionHeader("Permissions");
+            addNavRow(R.drawable.ic_lock, "Location", pref.isLocationEnabled() ? "Ask first" : "Blocked", true, () ->
+                    host().openScreen(SitePermissionDetailFragment.newInstance("geolocation", "Location"), "Location"));
+            addNavRow(R.drawable.ic_lock, "Camera", "Ask before allowing sites to use camera", true, () ->
+                    host().openScreen(SitePermissionDetailFragment.newInstance("camera", "Camera"), "Camera"));
+            addNavRow(R.drawable.ic_mic, "Microphone", "Ask before allowing sites to use microphone", true, () ->
+                    host().openScreen(SitePermissionDetailFragment.newInstance("microphone", "Microphone"), "Microphone"));
+            addNavRow(R.drawable.ic_browser, "Notifications", "Sites can ask to send notifications", true, () ->
+                    host().openScreen(SitePermissionDetailFragment.newInstance("notifications", "Notifications"), "Notifications"));
+            addNavRow(R.drawable.ic_settings, "JavaScript", pref.isJavaScriptEnabled() ? "Allowed" : "Blocked", true, () ->
+                    host().openScreen(SitePermissionDetailFragment.newInstance("javascript", "JavaScript"), "JavaScript"));
+            addNavRow(R.drawable.ic_browser, "Pop-ups and redirects", pref.isBlockPopups() ? "Blocked" : "Allowed", true, () ->
+                    host().openScreen(SitePermissionDetailFragment.newInstance("popups", "Pop-ups and redirects"), "Pop-ups and redirects"));
+            addNavRow(R.drawable.ic_refresh, "Background sync", "Allow recently closed sites to finish tasks", true, () ->
+                    host().openScreen(SitePermissionDetailFragment.newInstance("background_sync", "Background sync"), "Background sync"));
+            addNavRow(R.drawable.ic_download, "Automatic downloads", "Manage site download permissions", true, () ->
+                    host().openScreen(SitePermissionDetailFragment.newInstance("downloads", "Automatic downloads"), "Automatic downloads"));
+
+            addSectionHeader("Storage");
+            String[] cookieOpts = {"Allow All Cookies", "Block Third-Party Cookies", "Block All Cookies"};
+            int cIdx = Math.max(0, Math.min(2, pref.getCookiePolicy()));
+            addNavRow(R.drawable.ic_lock, "Cookies", cookieOpts[cIdx], true, () ->
+                    host().openScreen(new CookieSelectionFragment(), "Cookies"));
+
+            addNavRow(R.drawable.ic_delete, "Cached Images & Files", "Free up cached web storage", true, () ->
+                    host().openScreen(StorageDetailFragment.newInstance("cache", "Cached Images & Files"), "Cache"));
+
+            addNavRow(R.drawable.ic_delete, "Site Data", "Clear cookies, web storage, and permissions", true, () ->
+                    host().openScreen(StorageDetailFragment.newInstance("site_data", "Site Data"), "Site Data"));
+        }
+
+        @Override public void onResume() { super.onResume(); refresh(); }
+    }
+
+    public static class SitePermissionDetailFragment extends BaseSettingsFragment {
+        private static final String ARG_KEY = "key";
+        private static final String ARG_TITLE = "title";
+
+        public static SitePermissionDetailFragment newInstance(String key, String title) {
+            SitePermissionDetailFragment f = new SitePermissionDetailFragment();
+            Bundle b = new Bundle();
+            b.putString(ARG_KEY, key);
+            b.putString(ARG_TITLE, title);
+            f.setArguments(b);
+            return f;
+        }
+
+        @Override
+        protected void buildItems() {
+            String key = getArguments() != null ? getArguments().getString(ARG_KEY, "") : "";
+            String title = getArguments() != null ? getArguments().getString(ARG_TITLE, "") : "";
+
+            if ("geolocation".equals(key)) {
+                addSwitchRow(R.drawable.ic_lock, title, "Ask before allowing sites to know your location",
+                        pref.isLocationEnabled(), pref::setLocationEnabled);
+            } else if ("javascript".equals(key)) {
+                addSwitchRow(R.drawable.ic_settings, title, "Allow sites to run JavaScript",
+                        pref.isJavaScriptEnabled(), pref::setJavaScriptEnabled);
+            } else if ("popups".equals(key)) {
+                addSwitchRow(R.drawable.ic_browser, "Block Pop-ups and Redirects", "Recommended for security",
+                        pref.isBlockPopups(), pref::setBlockPopups);
+            } else if ("downloads".equals(key)) {
+                addSwitchRow(R.drawable.ic_download, "Ask before downloading", "Confirm file downloads",
+                        pref.isAskBeforeDownload(), pref::setAskBeforeDownload);
+            } else {
+                addSectionHeader("Site Grants");
+                addNavRow(R.drawable.ic_delete, "Reset " + title + " Decisions",
+                        "Clear all remembered site allow/block choices", false, () -> {
+                    new SitePermissionManager(requireContext()).clearAllPermissions();
+                    Toast.makeText(requireContext(), title + " permissions reset", Toast.LENGTH_SHORT).show();
+                });
+            }
+        }
+    }
+
+    public static class CookieSelectionFragment extends BaseSettingsFragment {
+        @Override protected void buildItems() {
+            int cur = Math.max(0, Math.min(2, pref.getCookiePolicy()));
+            addRadioRow("Allow All Cookies", "Sites can use cookies to remember sign-in", cur == 0, () -> {
+                pref.setCookiePolicy(0);
+                getParentFragmentManager().popBackStack();
+            });
+            addRadioRow("Block Third-Party Cookies", "Recommended privacy balance", cur == 1, () -> {
+                pref.setCookiePolicy(1);
+                getParentFragmentManager().popBackStack();
+            });
+            addRadioRow("Block All Cookies", "May break sign-in on many websites", cur == 2, () -> {
+                pref.setCookiePolicy(2);
+                getParentFragmentManager().popBackStack();
+            });
+        }
+    }
+
+    public static class StorageDetailFragment extends BaseSettingsFragment {
+        private static final String ARG_MODE = "mode";
+        private static final String ARG_TITLE = "title";
+
+        public static StorageDetailFragment newInstance(String mode, String title) {
+            StorageDetailFragment f = new StorageDetailFragment();
+            Bundle b = new Bundle();
+            b.putString(ARG_MODE, mode);
+            b.putString(ARG_TITLE, title);
+            f.setArguments(b);
+            return f;
+        }
+
+        @Override
+        protected void buildItems() {
+            String mode = getArguments() != null ? getArguments().getString(ARG_MODE, "cache") : "cache";
+            if ("cache".equals(mode)) {
+                addNavRow(R.drawable.ic_delete, "Clear Cached Images & Files",
+                        "Frees storage without signing you out of websites", false, () -> {
                     try {
-                        WebView tmp = new WebView(this);
+                        WebView tmp = new WebView(requireContext());
                         tmp.clearCache(true);
                         tmp.destroy();
-                        CookieManager.getInstance().removeAllCookies(null);
-                        CookieManager.getInstance().flush();
-                        WebStorage.getInstance().deleteAllData();
-                        new SitePermissionManager(this).clearAllPermissions();
-                        Toast.makeText(this, "All browsing data cleared", Toast.LENGTH_SHORT).show();
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Data cleared", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                        Toast.makeText(requireContext(), R.string.cache_cleared, Toast.LENGTH_SHORT).show();
+                    } catch (Exception ignored) {}
+                });
+            } else {
+                addNavRow(R.drawable.ic_delete, "Clear All Site Data",
+                        "Removes all cookies, local storage, and site permissions", false, () -> {
+                    CookieManager.getInstance().removeAllCookies(null);
+                    CookieManager.getInstance().flush();
+                    WebStorage.getInstance().deleteAllData();
+                    new SitePermissionManager(requireContext()).clearAllPermissions();
+                    Toast.makeText(requireContext(), "All site data cleared", Toast.LENGTH_SHORT).show();
+                });
+            }
+        }
+    }
+
+    // ==================== 8. Downloads, Accessibility, Advanced ====================
+
+    public static class DownloadsFragment extends BaseSettingsFragment {
+        @Override
+        protected void buildItems() {
+            addNavRow(R.drawable.ic_download, "Downloads Manager", "View active and completed downloads", true, () ->
+                    startActivity(new Intent(requireContext(), DownloadsActivity.class)));
+
+            addNavRow(R.drawable.ic_settings, "Save Location", pref.getDownloadPath(), true, () ->
+                    host().openScreen(new DownloadLocationFragment(), "Save Location"));
+
+            addSwitchRow(R.drawable.ic_download, "Download Notifications", "Show progress and completion alerts",
+                    pref.isDownloadNotifications(), pref::setDownloadNotifications);
+        }
+
+        @Override public void onResume() { super.onResume(); refresh(); }
+    }
+
+    public static class DownloadLocationFragment extends BaseSettingsFragment {
+        @Override protected void buildItems() {
+            String[] dirs = {"Downloads", "Documents", "Pictures"};
+            String cur = pref.getDownloadPath();
+            for (String d : dirs) {
+                addRadioRow(d, null, d.equalsIgnoreCase(cur), () -> {
+                    pref.setDownloadPath(d);
+                    getParentFragmentManager().popBackStack();
+                });
+            }
+        }
+    }
+
+    public static class AccessibilityFragment extends BaseSettingsFragment {
+        @Override
+        protected void buildItems() {
+            addNavRow(R.drawable.ic_settings, "Default Page Zoom", pref.getPageZoomPercent() + "%", true, () ->
+                    host().openScreen(new PageZoomSelectionFragment(), "Default Page Zoom"));
+            addSwitchRow(R.drawable.ic_settings, "Force Enable Zoom", "Override website zoom restrictions",
+                    pref.isForceEnableZoom(), pref::setForceEnableZoom);
+            addSwitchRow(R.drawable.ic_browser, "High Contrast Mode", "Increase webpage contrast",
+                    pref.isHighContrastMode(), pref::setHighContrastMode);
+        }
+
+        @Override public void onResume() { super.onResume(); refresh(); }
+    }
+
+    public static class PageZoomSelectionFragment extends BaseSettingsFragment {
+        @Override protected void buildItems() {
+            int[] vals = {75, 90, 100, 115, 125, 150, 175};
+            int cur = pref.getPageZoomPercent();
+            for (int z : vals) {
+                addRadioRow(z + "%", z == 100 ? "Default" : null, cur == z, () -> {
+                    pref.setPageZoomPercent(z);
+                    getParentFragmentManager().popBackStack();
+                });
+            }
+        }
+    }
+
+    public static class AdvancedFragment extends BaseSettingsFragment {
+        private static final String[] UAS = {"Android Mobile", "Desktop", "Tablet", "Custom"};
+
+        @Override
+        protected void buildItems() {
+            addSwitchRow(R.drawable.ic_refresh, "Pull-to-Refresh", "Swipe down at top of page to reload",
+                    pref.isPullToRefresh(), pref::setPullToRefresh);
+            addSwitchRow(R.drawable.ic_browser, "Load Images", "Display images on webpages",
+                    pref.isShowImages(), pref::setShowImages);
+            addSwitchRow(R.drawable.ic_settings, "Data Saver", "Prefer cached pages and reduce image usage",
+                    pref.isDataSaverMode(), pref::setDataSaverMode);
+            addSwitchRow(R.drawable.ic_settings, "Hardware Acceleration", "Use GPU rendering for smooth scrolling",
+                    pref.isHardwareAccelEnabled(), pref::setHardwareAccelEnabled);
+
+            int uaIdx = Math.max(0, Math.min(3, pref.getUserAgentIndex()));
+            addNavRow(R.drawable.ic_desktop, "Default User Agent", UAS[uaIdx], true, () ->
+                    host().openScreen(new UserAgentSelectionFragment(), "User Agent"));
+
+            addNavRow(R.drawable.ic_settings, "Developer Flags", "Experimental WebView & browser flags", true, () ->
+                    startActivity(new Intent(requireContext(), FlagsActivity.class)));
+        }
+
+        @Override public void onResume() { super.onResume(); refresh(); }
+    }
+
+    public static class UserAgentSelectionFragment extends BaseSettingsFragment {
+        private static final String[] UAS = {"Android Mobile", "Desktop", "Tablet", "Custom"};
+
+        @Override protected void buildItems() {
+            int cur = Math.max(0, Math.min(3, pref.getUserAgentIndex()));
+            for (int i = 0; i < UAS.length; i++) {
+                final int idx = i;
+                addRadioRow(UAS[i], null, cur == i, () -> {
+                    pref.setUserAgentIndex(idx);
+                    getParentFragmentManager().popBackStack();
+                });
+            }
+        }
     }
 }

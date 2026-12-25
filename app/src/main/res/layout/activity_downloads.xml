@@ -6,33 +6,30 @@
     android:background="?attr/colorSurfaceBackground"
     android:orientation="vertical">
 
-    <!-- Header Toolbar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:background="?attr/colorCardBackground"
+        android:elevation="2dp"
         android:gravity="center_vertical"
-        android:paddingStart="@dimen/spacing_md"
-        android:paddingEnd="@dimen/spacing_md"
-        android:elevation="4dp">
+        android:paddingStart="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/spacing_md">
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/btn_back_downloads"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
             android:background="?attr/selectableItemBackgroundBorderless"
-            app:srcCompat="@drawable/ic_back"
             android:contentDescription="@string/back"
-            app:tint="?attr/colorTextSecondary" />
+            app:srcCompat="@drawable/ic_back"
+            app:tint="?attr/colorTextPrimary" />
 
         <TextView
+            style="@style/TextAppearance.DeerOne.Headline"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/spacing_md"
-            android:text="Downloads"
-            android:textColor="?attr/colorTextPrimary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:layout_marginStart="@dimen/spacing_sm"
+            android:text="@string/downloads" />
     </LinearLayout>
 
     <FrameLayout
@@ -44,45 +41,10 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:padding="8dp" />
+            android:padding="@dimen/spacing_sm" />
 
-        <!-- Empty State View -->
-        <LinearLayout
+        <include
             android:id="@+id/layout_empty_downloads"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp"
-            android:visibility="gone">
-
-            <androidx.appcompat.widget.AppCompatImageView
-                android:layout_width="80dp"
-                android:layout_height="80dp"
-                app:srcCompat="@drawable/ic_download"
-                app:tint="@color/textHint"
-                android:contentDescription="Empty Downloads" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="No Downloads"
-                android:textColor="@color/textPrimary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center"
-                android:text="Files you download will appear here."
-                android:textColor="@color/textSecondary"
-                android:textSize="14sp" />
-        </LinearLayout>
-
+            layout="@layout/view_empty_state" />
     </FrameLayout>
-
 </LinearLayout>

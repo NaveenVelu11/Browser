@@ -20,11 +20,14 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.FileProvider;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.naveen.browser.R;
 import com.naveen.browser.model.WebTab;
 import com.naveen.browser.utils.PreferenceManager;
 import com.naveen.browser.utils.SitePermissionManager;
@@ -167,25 +170,17 @@ public class BrowserWebChromeClient extends WebChromeClient {
         } else if (state == 2) {
             callback.invoke(origin, false, false);
         } else {
-            CheckBox rememberCheck = new CheckBox(activity);
-            rememberCheck.setText("Remember this decision");
-            rememberCheck.setChecked(true);
-            rememberCheck.setPadding(32, 16, 32, 16);
-
-            new AlertDialog.Builder(activity)
-                    .setTitle("Location Permission")
-                    .setMessage("Allow " + sitePermissionManager.getHost(origin) + " to access your location?")
-                    .setView(rememberCheck)
-                    .setPositiveButton("Allow", (d, w) -> {
-                        if (rememberCheck.isChecked()) sitePermissionManager.setPermission(origin, "geolocation", 1);
+            showPermissionBottomSheet(
+                    "Location Access",
+                    sitePermissionManager.getHost(origin) + " wants to use your location",
+                    remember -> {
+                        if (remember) sitePermissionManager.setPermission(origin, "geolocation", 1);
                         callback.invoke(origin, true, false);
-                    })
-                    .setNegativeButton("Block", (d, w) -> {
-                        if (rememberCheck.isChecked()) sitePermissionManager.setPermission(origin, "geolocation", 2);
+                    },
+                    remember -> {
+                        if (remember) sitePermissionManager.setPermission(origin, "geolocation", 2);
                         callback.invoke(origin, false, false);
-                    })
-                    .setOnCancelListener(d -> callback.invoke(origin, false, false))
-                    .show();
+                    });
         }
     }
 
@@ -218,36 +213,70 @@ public class BrowserWebChromeClient extends WebChromeClient {
         } else if (camState == 1 && micState == 1) {
             request.grant(resources);
         } else {
-            String msg = "Allow " + sitePermissionManager.getHost(origin) + " to use "
-                    + (wantsCam && wantsMic ? "Camera & Microphone?" : wantsCam ? "Camera?" : "Microphone?");
-            CheckBox rememberCheck = new CheckBox(activity);
-            rememberCheck.setText("Remember this decision");
-            rememberCheck.setChecked(true);
-            rememberCheck.setPadding(32, 16, 32, 16);
-
+            String target = wantsCam && wantsMic ? "camera and microphone" : wantsCam ? "camera" : "microphone";
+            String msg = sitePermissionManager.getHost(origin) + " wants to use your " + target;
             boolean finalCam = wantsCam;
             boolean finalMic = wantsMic;
-            new AlertDialog.Builder(activity)
-                    .setTitle("Permission Request")
-                    .setMessage(msg)
-                    .setView(rememberCheck)
-                    .setPositiveButton("Allow", (d, w) -> {
-                        if (rememberCheck.isChecked()) {
+            showPermissionBottomSheet(
+                    "Site Permission",
+                    msg,
+                    remember -> {
+                        if (remember) {
                             if (finalCam) sitePermissionManager.setPermission(origin, "camera", 1);
                             if (finalMic) sitePermissionManager.setPermission(origin, "microphone", 1);
                         }
                         request.grant(resources);
-                    })
-                    .setNegativeButton("Block", (d, w) -> {
-                        if (rememberCheck.isChecked()) {
+                    },
+                    remember -> {
+                        if (remember) {
                             if (finalCam) sitePermissionManager.setPermission(origin, "camera", 2);
                             if (finalMic) sitePermissionManager.setPermission(origin, "microphone", 2);
                         }
                         request.deny();
-                    })
-                    .setOnCancelListener(d -> request.deny())
-                    .show();
+                    });
         }
+    }
+
+    private interface PermDecisionCallback {
+        void onDecision(boolean remember);
+    }
+
+    private void showPermissionBottomSheet(String title, String message,
+                                           PermDecisionCallback onAllow, PermDecisionCallback onBlock) {
+        BottomSheetDialog sheet = new BottomSheetDialog(activity);
+        View view = activity.getLayoutInflater().inflate(R.layout.dialog_site_permission, null);
+        sheet.setContentView(view);
+
+        TextView tvTitle = view.findViewById(R.id.txt_perm_title);
+        TextView tvMsg = view.findViewById(R.id.txt_perm_message);
+        CheckBox chkRemember = view.findViewById(R.id.chk_perm_remember);
+        View btnAllow = view.findViewById(R.id.btn_perm_allow);
+        View btnBlock = view.findViewById(R.id.btn_perm_block);
+
+        if (tvTitle != null) tvTitle.setText(title);
+        if (tvMsg != null) tvMsg.setText(message);
+        final boolean[] decided = {false};
+
+        if (btnAllow != null) {
+            btnAllow.setOnClickListener(v -> {
+                decided[0] = true;
+                boolean rem = chkRemember != null && chkRemember.isChecked();
+                sheet.dismiss();
+                onAllow.onDecision(rem);
+            });
+        }
+        if (btnBlock != null) {
+            btnBlock.setOnClickListener(v -> {
+                decided[0] = true;
+                boolean rem = chkRemember != null && chkRemember.isChecked();
+                sheet.dismiss();
+                onBlock.onDecision(rem);
+            });
+        }
+        sheet.setOnDismissListener(d -> {
+            if (!decided[0]) onBlock.onDecision(false);
+        });
+        sheet.show();
     }
 
     @Override

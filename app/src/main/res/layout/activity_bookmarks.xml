@@ -10,40 +10,41 @@
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:background="?attr/colorCardBackground"
+        android:elevation="2dp"
         android:gravity="center_vertical"
-        android:paddingStart="@dimen/spacing_md"
-        android:paddingEnd="@dimen/spacing_md">
+        android:paddingStart="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/spacing_sm">
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/btn_back_bookmarks"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
             android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/back"
             app:srcCompat="@drawable/ic_back"
-            android:contentDescription="@string/back" />
+            app:tint="?attr/colorTextPrimary" />
 
         <TextView
+            style="@style/TextAppearance.DeerOne.Headline"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_sm"
             android:layout_weight="1"
-            android:layout_marginStart="16dp"
-            android:text="@string/bookmarks"
-            android:textColor="@color/textPrimary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:text="@string/bookmarks" />
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/btn_open_all_bookmarks"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
             android:background="?attr/selectableItemBackgroundBorderless"
-            app:srcCompat="@drawable/ic_tabs"
-            app:tint="@color/iconTint"
-            android:contentDescription="Open All Bookmarks" />
+            android:contentDescription="Bookmark Options"
+            app:srcCompat="@drawable/ic_menu"
+            app:tint="?attr/colorTextSecondary" />
     </LinearLayout>
 
     <EditText
         android:id="@+id/edit_search_bookmarks"
+        style="@style/TextAppearance.DeerOne.Body"
         android:layout_width="match_parent"
         android:layout_height="@dimen/touch_target_min"
         android:layout_margin="@dimen/spacing_sm"
@@ -53,9 +54,7 @@
         android:hint="@string/search"
         android:paddingStart="@dimen/spacing_md"
         android:paddingEnd="@dimen/spacing_md"
-        android:textColor="?attr/colorTextPrimary"
-        android:textColorHint="?attr/colorTextSecondary"
-        android:textSize="14sp" />
+        android:textColorHint="?attr/colorTextSecondary" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -66,17 +65,11 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp" />
+            android:paddingTop="@dimen/spacing_sm"
+            android:paddingBottom="@dimen/spacing_sm" />
 
-        <TextView
+        <include
             android:id="@+id/txt_empty_bookmarks"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="@string/no_bookmarks"
-            android:textColor="@color/textSecondary"
-            android:textSize="16sp"
-            android:visibility="gone" />
+            layout="@layout/view_empty_state" />
     </FrameLayout>
 </LinearLayout>

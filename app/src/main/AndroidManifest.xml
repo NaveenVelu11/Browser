@@ -118,22 +118,10 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
-            android:name=".ui.devtools.ViewSourceActivity"
-            android:exported="false"
-            android:label="View Source"
-            android:parentActivityName=".MainActivity" />
-
-        <activity
             android:name=".ui.devtools.FlagsActivity"
             android:exported="false"
             android:label="Flags"
             android:parentActivityName=".SettingsActivity" />
-
-        <activity
-            android:name=".ui.devtools.QrScannerActivity"
-            android:exported="false"
-            android:label="Scan QR"
-            android:parentActivityName=".MainActivity" />
 
         <activity
             android:name=".CrashReportActivity"

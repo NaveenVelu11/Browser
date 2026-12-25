@@ -9,20 +9,19 @@ import android.view.View;
 import android.webkit.MimeTypeMap;
 import android.widget.EditText;
 import android.widget.ImageButton;
-import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.naveen.browser.adapter.DownloadsAdapter;
-import com.naveen.browser.browser.DownloadController;
-import com.naveen.browser.di.AppExecutors;
 import com.naveen.browser.model.DownloadItem;
-import com.naveen.browser.utils.PreferenceManager;
+import com.naveen.browser.ui.downloads.DownloadsViewModel;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -34,9 +33,9 @@ import java.util.List;
  */
 public class DownloadsActivity extends AppCompatActivity {
 
-    private DownloadController downloadController;
+    private DownloadsViewModel viewModel;
     private DownloadsAdapter adapter;
-    private LinearLayout layoutEmpty;
+    private View layoutEmpty;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refreshRunnable = new Runnable() {
@@ -52,11 +51,17 @@ public class DownloadsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_downloads);
 
-        downloadController = new DownloadController(this, new PreferenceManager(this));
+        viewModel = new ViewModelProvider(this).get(DownloadsViewModel.class);
 
         ImageButton btnBack = findViewById(R.id.btn_back_downloads);
         RecyclerView recyclerView = findViewById(R.id.recycler_downloads);
         layoutEmpty = findViewById(R.id.layout_empty_downloads);
+        if (layoutEmpty != null) {
+            TextView title = layoutEmpty.findViewById(R.id.txt_empty_title);
+            TextView sub = layoutEmpty.findViewById(R.id.txt_empty_subtitle);
+            if (title != null) title.setText("No Downloads");
+            if (sub != null) sub.setText("Files you download will appear here.");
+        }
 
         btnBack.setOnClickListener(v -> finish());
 
@@ -64,8 +69,7 @@ public class DownloadsActivity extends AppCompatActivity {
         adapter = new DownloadsAdapter(new ArrayList<>(), new DownloadsAdapter.OnDownloadItemClickListener() {
             @Override
             public void onCancel(long downloadId) {
-                downloadController.cancelOrDelete(downloadId);
-                loadDownloads();
+                viewModel.cancelOrDelete(downloadId);
                 Toast.makeText(DownloadsActivity.this, "Download cancelled", Toast.LENGTH_SHORT).show();
             }
 
@@ -76,15 +80,13 @@ public class DownloadsActivity extends AppCompatActivity {
 
             @Override
             public void onDelete(long downloadId) {
-                downloadController.cancelOrDelete(downloadId);
-                loadDownloads();
+                viewModel.cancelOrDelete(downloadId);
                 Toast.makeText(DownloadsActivity.this, "Download deleted", Toast.LENGTH_SHORT).show();
             }
 
             @Override
             public void onRetry(DownloadItem item) {
-                downloadController.retryDownload(item);
-                loadDownloads();
+                viewModel.retry(item);
             }
 
             @Override
@@ -93,6 +95,13 @@ public class DownloadsActivity extends AppCompatActivity {
             }
         });
         recyclerView.setAdapter(adapter);
+
+        viewModel.getDownloads().observe(this, list -> {
+            adapter.updateData(list);
+            if (layoutEmpty != null) {
+                layoutEmpty.setVisibility(list == null || list.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+        });
     }
 
     @Override
@@ -114,15 +123,7 @@ public class DownloadsActivity extends AppCompatActivity {
     }
 
     private void loadDownloads() {
-        AppExecutors.getInstance().diskIO().execute(() -> {
-            List<DownloadItem> list = downloadController.queryAllDownloads();
-            AppExecutors.getInstance().mainThread().execute(() -> {
-                adapter.updateData(list);
-                if (layoutEmpty != null) {
-                    layoutEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-                }
-            });
-        });
+        viewModel.refresh();
     }
 
     private void showRenameDialog(DownloadItem item) {
@@ -132,8 +133,7 @@ public class DownloadsActivity extends AppCompatActivity {
                 .setTitle("Rename Download")
                 .setView(input)
                 .setPositiveButton("Save", (d, w) -> {
-                    downloadController.renameDownload(item.getId(), input.getText().toString());
-                    loadDownloads();
+                    viewModel.rename(item.getId(), input.getText().toString());
                 })
                 .setNegativeButton("Cancel", null)
                 .show();

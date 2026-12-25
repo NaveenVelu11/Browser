@@ -98,7 +98,7 @@
                     android:layout_width="34dp"
                     android:layout_height="34dp"
                     android:padding="8dp"
-                    app:srcCompat="@drawable/ic_reader"
+                    app:srcCompat="@drawable/ic_mic"
                     app:tint="?attr/colorTextSecondary"
                     android:contentDescription="Voice Search"
                     android:background="?attr/selectableItemBackgroundBorderless" />

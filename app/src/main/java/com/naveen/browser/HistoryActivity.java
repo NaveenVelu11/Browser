@@ -19,6 +19,7 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -28,6 +29,7 @@ import com.naveen.browser.data.repository.PasswordRepository;
 import com.naveen.browser.db.DatabaseHelper;
 import com.naveen.browser.di.AppExecutors;
 import com.naveen.browser.model.HistoryItem;
+import com.naveen.browser.ui.history.HistoryViewModel;
 import com.naveen.browser.utils.SitePermissionManager;
 
 import java.util.List;
@@ -39,8 +41,9 @@ import java.util.List;
 public class HistoryActivity extends AppCompatActivity implements HistoryAdapter.OnHistoryClickListener {
 
     private DatabaseHelper dbHelper;
+    private HistoryViewModel viewModel;
     private HistoryAdapter adapter;
-    private TextView txtEmpty;
+    private View emptyStateView;
     private String currentQuery = "";
 
     @Override
@@ -49,12 +52,19 @@ public class HistoryActivity extends AppCompatActivity implements HistoryAdapter
         setContentView(R.layout.activity_history);
 
         dbHelper = DatabaseHelper.getInstance(this);
+        viewModel = new ViewModelProvider(this).get(HistoryViewModel.class);
 
         ImageButton btnBack = findViewById(R.id.btn_back_history);
         ImageButton btnClear = findViewById(R.id.btn_clear_history);
         EditText editSearch = findViewById(R.id.edit_search_history);
         RecyclerView recyclerView = findViewById(R.id.recycler_history);
-        txtEmpty = findViewById(R.id.txt_empty_history);
+        emptyStateView = findViewById(R.id.txt_empty_history);
+        if (emptyStateView != null) {
+            TextView title = emptyStateView.findViewById(R.id.txt_empty_title);
+            TextView sub = emptyStateView.findViewById(R.id.txt_empty_subtitle);
+            if (title != null) title.setText("No History");
+            if (sub != null) sub.setText(R.string.no_history);
+        }
 
         btnBack.setOnClickListener(v -> finish());
         btnClear.setOnClickListener(v -> showClearBrowsingDataDialog());
@@ -63,6 +73,12 @@ public class HistoryActivity extends AppCompatActivity implements HistoryAdapter
         adapter = new HistoryAdapter(null, this);
         recyclerView.setAdapter(adapter);
 
+        viewModel.getHistory().observe(this, list -> {
+            adapter.updateData(list);
+            if (emptyStateView != null) {
+                emptyStateView.setVisibility(list == null || list.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+        });
         loadHistory();
 
         editSearch.addTextChangedListener(new TextWatcher() {
@@ -76,13 +92,7 @@ public class HistoryActivity extends AppCompatActivity implements HistoryAdapter
     }
 
     private void loadHistory() {
-        AppExecutors.getInstance().diskIO().execute(() -> {
-            List<HistoryItem> list = dbHelper.getAllHistory(currentQuery);
-            AppExecutors.getInstance().mainThread().execute(() -> {
-                adapter.updateData(list);
-                txtEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-            });
-        });
+        viewModel.load(currentQuery);
     }
 
     private void showClearBrowsingDataDialog() {

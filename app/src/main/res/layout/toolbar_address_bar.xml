@@ -8,18 +8,29 @@
     android:elevation="2dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp">
+    android:paddingStart="4dp"
+    android:paddingEnd="6dp">
 
-    <!-- Home Button -->
+    <!-- Back Button -->
     <androidx.appcompat.widget.AppCompatImageButton
-        android:id="@+id/btn_home"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:id="@+id/btn_back"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/home"
+        android:contentDescription="@string/back"
         android:padding="7dp"
-        app:srcCompat="@drawable/ic_home"
+        app:srcCompat="@drawable/ic_back"
+        app:tint="?attr/colorTextPrimary" />
+
+    <!-- Forward Button -->
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/btn_forward"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/forward"
+        android:padding="7dp"
+        app:srcCompat="@drawable/ic_forward"
         app:tint="?attr/colorTextPrimary" />
 
     <!-- Omnibox Pill Container -->
@@ -35,14 +46,14 @@
         android:paddingStart="6dp"
         android:paddingEnd="4dp">
 
-        <!-- SSL Lock / Security Status Icon -->
+        <!-- Security / Shields Status Icon -->
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/btn_ssl_lock"
             android:layout_width="26dp"
             android:layout_height="26dp"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="2dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Site Security"
+            android:contentDescription="Site Security &amp; Shields"
             android:padding="4dp"
             android:visibility="gone"
             app:srcCompat="@drawable/ic_lock"
@@ -68,18 +79,6 @@
             android:textColor="?attr/colorTextPrimary"
             android:textColorHint="?attr/colorTextSecondary"
             android:textSize="14sp" />
-
-        <!-- Reader Mode Indicator -->
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/btn_reader_indicator"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/reader_mode"
-            android:padding="5dp"
-            android:visibility="gone"
-            app:srcCompat="@drawable/ic_reader"
-            app:tint="?attr/colorAccentiOS" />
 
         <!-- Clear URL Button -->
         <androidx.appcompat.widget.AppCompatImageView
@@ -108,8 +107,8 @@
     <!-- Tabs Switcher Button -->
     <FrameLayout
         android:id="@+id/btn_tabs_layout"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
         android:layout_marginStart="8dp"
         android:layout_marginEnd="4dp"
         android:background="@drawable/shape_tab_badge_bg"
@@ -129,15 +128,14 @@
             android:textStyle="bold" />
     </FrameLayout>
 
-    <!-- Overflow / 3 Dots Menu -->
+    <!-- Overflow / Menu Button -->
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/btn_overflow"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="2dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/settings"
-        android:padding="7dp"
+        android:padding="6dp"
         app:srcCompat="@drawable/ic_menu"
         app:tint="?attr/colorTextPrimary" />
 

@@ -20,7 +20,6 @@ import androidx.appcompat.app.AlertDialog;
 import com.naveen.browser.R;
 import com.naveen.browser.model.WebTab;
 import com.naveen.browser.utils.AdBlocker;
-import com.naveen.browser.utils.MediaSnifferEngine;
 import com.naveen.browser.utils.PreferenceManager;
 import com.naveen.browser.utils.WebUtils;
 
@@ -41,15 +40,13 @@ public class BrowserWebViewClient extends WebViewClient {
     private final Activity activity;
     private final WebTab tab;
     private final PreferenceManager prefManager;
-    private final MediaSnifferEngine mediaSniffer;
     private final Callbacks callbacks;
 
     public BrowserWebViewClient(Activity activity, WebTab tab, PreferenceManager prefManager,
-                                MediaSnifferEngine mediaSniffer, Callbacks callbacks) {
+                                Callbacks callbacks) {
         this.activity = activity;
         this.tab = tab;
         this.prefManager = prefManager;
-        this.mediaSniffer = mediaSniffer;
         this.callbacks = callbacks;
     }
 
@@ -68,9 +65,6 @@ public class BrowserWebViewClient extends WebViewClient {
                     }
                     return AdBlocker.createEmptyResource(url);
                 }
-            }
-            if (mediaSniffer != null) {
-                mediaSniffer.inspectUrl(url);
             }
         } catch (Throwable ignored) {}
         return super.shouldInterceptRequest(view, request);
